@@ -29,6 +29,18 @@ import {
   type Ponto,
 } from '@mentor/core/animacaoSagui';
 import {
+  CAMINHO_DA_FOLHA,
+  CONTORNO_DO_EFEITO,
+  COR_DO_EFEITO,
+  NERVURA_DA_FOLHA,
+  POP_DO_TITULO,
+  TAMANHO_DO_EFEITO,
+  caminhoDaEstrela,
+  efeitosDaFase,
+  tremorDaCamera,
+  type Efeito,
+} from '@mentor/core/cutsceneDaToca';
+import {
   SOBRE_O_TIPO,
   TIPO_DA_ESPECIE,
   acertos,
@@ -100,6 +112,8 @@ function quadrosDoMotion(pontos: Ponto[]): { alvo: TargetAndTransition; tempos: 
     tempos: pontos.map((p) => p.t),
   };
 }
+
+const TREMOR = tremorDaCamera();
 
 const POSE = (nome: string) => `/mascot/512/${nome}.png`;
 
@@ -188,6 +202,75 @@ function SaguiNoTronco({ fase, larguraArvore, alturaToca, reduzir, todasFeitas }
       style={{ width: tamanho, height: tamanho, transformOrigin: origem }}
       className="absolute left-0 top-0 z-10 object-contain pointer-events-none select-none drop-shadow-sm"
     />
+  );
+}
+
+/* Desenho de cada efeito da cutscene (as medidas vêm do core). */
+const ESTRELA = caminhoDaEstrela();
+function DesenhoDoEfeito({ e, largura, altura }: { e: Efeito; largura: number; altura: number }) {
+  const cor = COR_DO_EFEITO[e.tipo];
+  const contorno = CONTORNO_DO_EFEITO[e.tipo];
+  if (e.tipo === 'estrela' || e.tipo === 'puf')
+    return (
+      <svg viewBox="0 0 100 100" width={largura} height={altura} className="block overflow-visible">
+        <path d={ESTRELA} fill={cor} stroke={contorno} strokeWidth={contorno ? 7 : undefined} strokeLinejoin="round" />
+      </svg>
+    );
+  if (e.tipo === 'folha')
+    return (
+      <svg viewBox="0 0 20 13" width={largura} height={altura} className="block overflow-visible">
+        <path d={CAMINHO_DA_FOLHA} fill={cor} stroke={contorno} strokeWidth={1.5} />
+        <path d={NERVURA_DA_FOLHA} stroke={contorno} strokeWidth={1} />
+      </svg>
+    );
+  if (e.tipo === 'brilho') return <span className="block w-full h-full rounded-full" style={{ background: `radial-gradient(closest-side, ${cor}F2, ${cor}00)` }} />;
+  return <span className="block w-full h-full rounded-full" style={{ background: cor, opacity: e.tipo === 'velocidade' ? 0.85 : 1 }} />;
+}
+
+/**
+ * Poeira, folhas, estrelinhas, linhas de velocidade e o "puf" da
+ * cutscene (@mentor/core/cutsceneDaToca). Montado de novo a cada fase,
+ * então cada efeito começa junto com o movimento do sagui.
+ */
+function EfeitosDaCena({ fase, larguraArvore, alturaToca }: { fase: Fase; larguraArvore: number; alturaToca: number }) {
+  const escala = larguraArvore / QUADRO_ARVORE.largura;
+  const tamanho = Math.round(larguraArvore * 0.46);
+  const toca = centroDaToca(alturaToca);
+  const ancoras = { chao: { x: larguraArvore / 2, y: QUADRO_ARVORE.altura * escala }, toca: { x: toca.x * escala, y: toca.y * escala } };
+  const efeitos = useMemo(() => efeitosDaFase(fase), [fase]);
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute inset-0">
+      {efeitos.map((e, i) => {
+        const w = TAMANHO_DO_EFEITO[e.tipo].largura * tamanho;
+        const h = TAMANHO_DO_EFEITO[e.tipo].altura * tamanho;
+        const a = ancoras[e.ancora];
+        const repete = e.pausaEntreRepeticoesMs !== undefined;
+        return (
+          <m.span
+            key={i}
+            className={`absolute ${e.tipo === 'brilho' ? 'z-[5]' : 'z-[15]'}`}
+            style={{ left: a.x - w / 2, top: a.y - h / 2, width: w, height: h }}
+            initial={{ opacity: 0 }}
+            animate={{
+              x: e.quadros.map((qd) => qd.dx * tamanho),
+              y: e.quadros.map((qd) => qd.dy * tamanho),
+              scale: e.quadros.map((qd) => qd.escala),
+              rotate: e.quadros.map((qd) => qd.giro),
+              opacity: e.quadros.map((qd) => qd.opacidade),
+            }}
+            transition={{
+              delay: e.atrasoMs / 1000,
+              duration: e.duracaoMs / 1000,
+              times: e.quadros.map((qd) => qd.t),
+              ease: 'easeOut',
+              ...(repete ? { repeat: Infinity, repeatDelay: (e.pausaEntreRepeticoesMs ?? 0) / 1000 } : {}),
+            }}
+          >
+            <DesenhoDoEfeito e={e} largura={w} altura={h} />
+          </m.span>
+        );
+      })}
+    </span>
   );
 }
 
@@ -544,8 +627,23 @@ function DentroDaToca({ arvore, total, origem, reduzir, materia, onConcluir, onS
         <div className="flex items-start gap-3">
           <div className="flex-1 min-w-0">
             <p className="text-xs font-extrabold uppercase tracking-widest text-amber-300">
-              Missão · árvore {arvore.indice + 1} de {total}
+              Árvore {arvore.indice + 1} de {total}
             </p>
+            {/* "MISSÃO!" pula na abertura da toca, como na cutscene do Figma. */}
+            <m.p
+              aria-hidden="true"
+              className="text-4xl font-black text-amber-200 leading-none mt-1 origin-left"
+              style={{ textShadow: '0 0 18px rgba(245,158,11,0.75)' }}
+              initial={reduzir ? false : { scale: POP_DO_TITULO.escala[0], opacity: 0 }}
+              animate={reduzir ? { scale: 1, opacity: 1 } : { scale: [...POP_DO_TITULO.escala], opacity: [...POP_DO_TITULO.opacidade] }}
+              transition={
+                reduzir
+                  ? { duration: 0 }
+                  : { delay: POP_DO_TITULO.atrasoMs / 1000, duration: POP_DO_TITULO.duracaoMs / 1000, times: [...POP_DO_TITULO.tempos], ease: 'easeOut' }
+              }
+            >
+              MISSÃO!
+            </m.p>
             <h2 id={idTitulo} ref={titulo} tabIndex={-1} className="text-2xl font-black text-white leading-tight mt-1 outline-none">
               {arvore.tarefa.titulo}
             </h2>
@@ -720,16 +818,20 @@ export function FlorestaDoDia({
                    o caminho inverso. */
                 animate={
                   !comSagui || reduzir
-                    ? { scale: 1 }
+                    ? { scale: 1, x: 0 }
                     : fase === 'entrando'
-                      ? { scale: [1, 1, ZOOM_FINAL] }
+                      ? { scale: [1, 1, ZOOM_FINAL], x: TREMOR.x }
                       : fase === 'dentro'
-                        ? { scale: ZOOM_FINAL }
-                        : { scale: 1 }
+                        ? { scale: ZOOM_FINAL, x: 0 }
+                        : { scale: 1, x: 0 }
                 }
                 transition={
                   comSagui && fase === 'entrando' && !reduzir
-                    ? { duration: DURACAO_DA_ENTRADA / 1000, times: [0, INICIO_DO_ZOOM, 1], ease: 'easeIn' }
+                    ? {
+                        scale: { duration: DURACAO_DA_ENTRADA / 1000, times: [0, INICIO_DO_ZOOM, 1], ease: 'easeIn' },
+                        // Tremor da câmera junto com o mergulho no buraco.
+                        x: { duration: DURACAO_DA_ENTRADA / 1000, times: TREMOR.tempos, ease: 'easeInOut' },
+                      }
                     : { duration: comSagui && fase === 'saindo' && !reduzir ? 0.45 : 0, ease: 'easeOut' }
                 }
               >
@@ -753,6 +855,9 @@ export function FlorestaDoDia({
                   className="absolute pointer-events-none"
                   style={{ left: toca.x * escala - 10, top: toca.y * escala - 10, width: 20, height: 20 }}
                 />
+                {comSagui && !reduzir && !floresta.todasFeitas && (
+                  <EfeitosDaCena key={fase} fase={fase} larguraArvore={largura} alturaToca={a.alturaToca} />
+                )}
                 {comSagui && (
                   <SaguiNoTronco
                     fase={fase}

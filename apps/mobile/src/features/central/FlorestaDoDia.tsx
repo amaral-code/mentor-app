@@ -5,6 +5,7 @@ import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect,
 import Animated, {
   Easing,
   cancelAnimation,
+  interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -30,6 +31,18 @@ import {
   type Fase,
 } from '@mentor/core/florestaDoDia';
 import { DURACAO_DA_ENTRADA, INICIO_DO_ZOOM, MOVIMENTOS, ZOOM_FINAL, trajetoDaEntrada, trajetoDaEscalada } from '@mentor/core/animacaoSagui';
+import {
+  CAMINHO_DA_FOLHA,
+  CONTORNO_DO_EFEITO,
+  COR_DO_EFEITO,
+  NERVURA_DA_FOLHA,
+  POP_DO_TITULO,
+  TAMANHO_DO_EFEITO,
+  caminhoDaEstrela,
+  efeitosDaFase,
+  tremorDaCamera,
+  type Efeito,
+} from '@mentor/core/cutsceneDaToca';
 import { anunciar, vibrar } from '../../ui/acessibilidade';
 import { Botao } from '../../ui/Botao';
 import { imagemSagui } from '../../ui/sagui';
@@ -192,12 +205,109 @@ function SaguiNoTronco({ fase, largura, alturaToca, todasFeitas }: { fase: Fase;
   );
 }
 
+/* ------------------------------------------------------------------ */
+
+/* Efeitos da cutscene (@mentor/core/cutsceneDaToca): poeira, folhas,
+   estrelinhas, linhas de velocidade e o "puf". Cada um anda por um
+   progresso de 0 a 1 interpolado nos quadros do core, no thread de UI. */
+const ESTRELA = caminhoDaEstrela();
+const TREMOR = tremorDaCamera();
+
+function DesenhoDoEfeito({ e, largura, altura }: { e: Efeito; largura: number; altura: number }) {
+  const corEfeito = COR_DO_EFEITO[e.tipo];
+  const contorno = CONTORNO_DO_EFEITO[e.tipo];
+  if (e.tipo === 'estrela' || e.tipo === 'puf')
+    return (
+      <Svg width={largura} height={altura} viewBox="0 0 100 100">
+        <Path d={ESTRELA} fill={corEfeito} stroke={contorno} strokeWidth={contorno ? 7 : undefined} strokeLinejoin="round" />
+      </Svg>
+    );
+  if (e.tipo === 'folha')
+    return (
+      <Svg width={largura} height={altura} viewBox="0 0 20 13">
+        <Path d={CAMINHO_DA_FOLHA} fill={corEfeito} stroke={contorno} strokeWidth={1.5} />
+        <Path d={NERVURA_DA_FOLHA} stroke={contorno} strokeWidth={1} />
+      </Svg>
+    );
+  if (e.tipo === 'brilho')
+    return (
+      <Svg width={largura} height={altura}>
+        <Defs>
+          <RadialGradient id="brilhoToca" cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor={corEfeito} stopOpacity={0.95} />
+            <Stop offset="1" stopColor={corEfeito} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx={largura / 2} cy={altura / 2} rx={largura / 2} ry={altura / 2} fill="url(#brilhoToca)" />
+      </Svg>
+    );
+  return <View style={{ width: largura, height: altura, borderRadius: altura, backgroundColor: corEfeito, opacity: e.tipo === 'velocidade' ? 0.85 : 1 }} />;
+}
+
+function UmEfeito({ e, tamanho, ancora }: { e: Efeito; tamanho: number; ancora: { x: number; y: number } }) {
+  const p = useSharedValue(0);
+  const visivel = useSharedValue(0);
+  useEffect(() => {
+    const anda = withTiming(1, { duration: e.duracaoMs, easing: Easing.out(Easing.quad) });
+    if (e.pausaEntreRepeticoesMs !== undefined) {
+      p.value = withDelay(e.atrasoMs, withRepeat(withSequence(withTiming(0, { duration: 0 }), anda, withTiming(1, { duration: e.pausaEntreRepeticoesMs })), -1));
+    } else {
+      p.value = withDelay(e.atrasoMs, anda);
+    }
+    visivel.value = withDelay(e.atrasoMs, withTiming(1, { duration: 0 }));
+    return () => {
+      cancelAnimation(p);
+      cancelAnimation(visivel);
+    };
+  }, [e, p, visivel]);
+  const tempos = e.quadros.map((qd) => qd.t);
+  const dx = e.quadros.map((qd) => qd.dx * tamanho);
+  const dy = e.quadros.map((qd) => qd.dy * tamanho);
+  const esc = e.quadros.map((qd) => qd.escala);
+  const giro = e.quadros.map((qd) => qd.giro);
+  const opac = e.quadros.map((qd) => qd.opacidade);
+  const estilo = useAnimatedStyle(() => ({
+    opacity: visivel.value * interpolate(p.value, tempos, opac),
+    transform: [
+      { translateX: interpolate(p.value, tempos, dx) },
+      { translateY: interpolate(p.value, tempos, dy) },
+      { rotate: `${interpolate(p.value, tempos, giro)}deg` },
+      { scale: interpolate(p.value, tempos, esc) },
+    ],
+  }));
+  const w = TAMANHO_DO_EFEITO[e.tipo].largura * tamanho;
+  const h = TAMANHO_DO_EFEITO[e.tipo].altura * tamanho;
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: ancora.x - w / 2, top: ancora.y - h / 2, width: w, height: h, zIndex: e.tipo === 'brilho' ? 1 : 3 }, estilo]}>
+      <DesenhoDoEfeito e={e} largura={w} altura={h} />
+    </Animated.View>
+  );
+}
+
+function EfeitosDaCena({ fase, largura, alturaToca }: { fase: Fase; largura: number; alturaToca: number }) {
+  const escala = largura / QUADRO_ARVORE.largura;
+  const tamanho = Math.round(largura * 0.46);
+  const toca = centroDaToca(alturaToca);
+  const ancoras = { chao: { x: largura / 2, y: QUADRO_ARVORE.altura * escala }, toca: { x: toca.x * escala, y: toca.y * escala } };
+  const efeitos = useMemo(() => efeitosDaFase(fase), [fase]);
+  return (
+    <>
+      {efeitos.map((e, i) => (
+        <UmEfeito key={`${fase}-${i}`} e={e} tamanho={tamanho} ancora={ancoras[e.ancora]} />
+      ))}
+    </>
+  );
+}
+
 /** Câmera: depois do mergulho, a árvore cresce em volta do buraco; na saída, volta. */
 function ArvoreComZoom({ fase, ativo, origem, children, largura, altura }: { fase: Fase; ativo: boolean; origem: { x: number; y: number }; children: ReactNode; largura: number; altura: number }) {
   const reduzido = useReducedMotion();
   const zoom = useSharedValue(1);
+  const tremor = useSharedValue(0);
   useEffect(() => {
     cancelAnimation(zoom);
+    cancelAnimation(tremor);
+    tremor.value = 0;
     if (!ativo || reduzido) {
       zoom.value = 1;
       return;
@@ -205,6 +315,8 @@ function ArvoreComZoom({ fase, ativo, origem, children, largura, altura }: { fas
     if (fase === 'entrando') {
       const espera = DURACAO_DA_ENTRADA * INICIO_DO_ZOOM;
       zoom.value = withSequence(withTiming(1, { duration: espera }), withTiming(ZOOM_FINAL, { duration: DURACAO_DA_ENTRADA - espera, easing: Easing.in(Easing.quad) }));
+      // Tremor da câmera junto com o mergulho no buraco.
+      tremor.value = emSequencia(TREMOR.x, TREMOR.tempos, DURACAO_DA_ENTRADA);
     } else if (fase === 'dentro') {
       zoom.value = ZOOM_FINAL;
     } else if (fase === 'saindo') {
@@ -212,8 +324,8 @@ function ArvoreComZoom({ fase, ativo, origem, children, largura, altura }: { fas
     } else {
       zoom.value = 1;
     }
-  }, [fase, ativo, reduzido, zoom]);
-  const estilo = useAnimatedStyle(() => ({ transform: [{ scale: zoom.value }] }));
+  }, [fase, ativo, reduzido, zoom, tremor]);
+  const estilo = useAnimatedStyle(() => ({ transform: [{ translateX: tremor.value }, { scale: zoom.value }] }));
   return (
     <Animated.View style={[{ width: largura, height: altura, transformOrigin: [origem.x, origem.y, 0], zIndex: ativo && fase !== 'pronto' ? 10 : 0 }, estilo]}>
       {children}
@@ -243,6 +355,30 @@ function SaguiAterrissando() {
   return (
     <Animated.View style={[{ alignSelf: 'center', transformOrigin: ['50%', '100%', 0] }, estilo]}>
       <Image source={imagemSagui('estudando')} style={estilos.saguiDentro} accessible={false} />
+    </Animated.View>
+  );
+}
+
+/** "MISSÃO!" pula na abertura da toca, como na cutscene do Figma. */
+function TituloMissao() {
+  const reduzido = useReducedMotion();
+  const p = useSharedValue(reduzido ? 1 : 0);
+  useEffect(() => {
+    if (reduzido) return;
+    p.value = withDelay(POP_DO_TITULO.atrasoMs, withTiming(1, { duration: POP_DO_TITULO.duracaoMs, easing: Easing.out(Easing.quad) }));
+  }, [reduzido, p]);
+  const tempos = [...POP_DO_TITULO.tempos];
+  const escalas = [...POP_DO_TITULO.escala];
+  const opacs = [...POP_DO_TITULO.opacidade];
+  const estilo = useAnimatedStyle(() => ({
+    opacity: interpolate(p.value, tempos, opacs),
+    transform: [{ scale: interpolate(p.value, tempos, escalas) }],
+  }));
+  return (
+    <Animated.View style={[{ alignSelf: 'flex-start', transformOrigin: ['0%', '50%', 0] }, estilo]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Texto variante="titulo" cor="#FDE68A" style={estilos.missaoPop}>
+        MISSÃO!
+      </Texto>
     </Animated.View>
   );
 }
@@ -606,8 +742,9 @@ function DentroDaToca({
             <View style={estilos.topo}>
               <View style={{ flex: 1 }}>
                 <Texto variante="rotulo" cor={cor.ambar100}>
-                  Missão · árvore {arvore.indice + 1} de {total}
+                  Árvore {arvore.indice + 1} de {total}
                 </Texto>
+                <TituloMissao />
                 <Texto variante="titulo" cor={cor.branco} accessibilityRole="header">
                   {arvore.tarefa.titulo}
                 </Texto>
@@ -759,6 +896,7 @@ export function FlorestaDoDia({ tarefas }: { tarefas: MicroTask[] }) {
                 pointerEvents="none"
                 style={{ position: 'absolute', left: toca.x * escala - 10, top: toca.y * escala - 10, width: 20, height: 20 }}
               />
+              {comSagui && !reduzido && !floresta.todasFeitas ? <EfeitosDaCena fase={fase} largura={largura} alturaToca={a.alturaToca} /> : null}
               {comSagui ? <SaguiNoTronco fase={fase} largura={largura} alturaToca={a.alturaToca} todasFeitas={floresta.todasFeitas} /> : null}
               {a.estado === 'feita' ? (
                 <View style={estilos.selo}>
@@ -836,6 +974,7 @@ const TERRA = '#5A341A';
 
 
 const estilos = StyleSheet.create({
+  missaoPop: { fontSize: 36, lineHeight: 42, fontWeight: '900', textShadowColor: 'rgba(245,158,11,0.75)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14 },
   cena: { borderRadius: 28, borderWidth: 2, borderColor: '#E0F2FE', overflow: 'visible', paddingHorizontal: 10, paddingTop: 20, paddingBottom: 12 },
   floresta: { gap: 4, paddingVertical: 8, width: '100%', maxWidth: 480, alignSelf: 'center' },
   cartaoArvore: {

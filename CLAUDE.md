@@ -11,7 +11,7 @@ Monorepo (npm workspaces + Turborepo). Rode tudo da raiz:
 ```bash
 npm run dev      # app web na porta 5180 (já inclui o back-end /api)
 npm run build    # turbo: tsc -b && vite build do @mentor/web
-npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 979 testes
+npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 987 testes
 npm run lint     # oxlint (barra APIs de navegador em packages/*)
 npm run typecheck       # turbo: tsc em todos os workspaces
 npm run gen:types       # regera os tipos do banco a partir das migrations
@@ -301,6 +301,22 @@ compatível com esse padrão.
 
 Registre aqui toda alteração relevante: rota nova, schema novo, componente
 principal, regra de permissão. Mais recente no topo.
+
+### 2026-11-26 — Cutscene do sagui entrando na árvore
+- Pedido do dono: a cutscene foi desenhada no Figma ("Cutscene · Sagui
+  entra na árvore", página "Animação do sagui") e passada para o web e o
+  app. Os efeitos são DADOS em `@mentor/core/cutsceneDaToca`, medidos em
+  tamanhos de sagui e com tempo dentro de cada fase (há teste: efeito que
+  passasse do fim da fase seria cortado na troca).
+- Subida: poeira no pulo do chão e uma folha caindo a cada agarrada.
+  Porta: brilho dourado pulsando na toca e estrelinhas. Entrada: brilho
+  crescendo, linhas de velocidade no salto, "puf" de estrelas quando ele
+  some no buraco e tremor da câmera durante o zoom (no máximo 5 px).
+- Dentro da toca: "MISSÃO!" pula ao abrir (`POP_DO_TITULO`); o rótulo
+  de cima virou "Árvore 1 de 3". O "MISSÃO!" é decorativo para leitor de
+  tela (o título da tarefa continua sendo o cabeçalho que recebe o foco).
+- Movimento reduzido e plano completo: nenhum efeito.
+- Durações das fases não mudaram (subida 1800 ms, entrada 1100 ms).
 
 ### 2026-11-16 (4) — Floresta do dia no lugar da trilha
 - Pedido do dono: as bolinhas do Plano do Dia viraram **árvores**, uma
