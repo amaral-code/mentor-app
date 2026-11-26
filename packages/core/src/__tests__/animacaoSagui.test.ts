@@ -75,6 +75,19 @@ describe('trajetos da floresta', () => {
     expect(duracaoMs).toBe(1800);
   });
 
+  it('o espelho da escalada vira de uma vez, sem passar por largura zero', async () => {
+    const { trajetoDaEscalada } = await import('../animacaoSagui');
+    const { pontos } = trajetoDaEscalada(300, 120, 50);
+    let trocas = 0;
+    for (let i = 1; i < pontos.length; i++) {
+      if (Math.sign(pontos[i].escalaX) === Math.sign(pontos[i - 1].escalaX)) continue;
+      trocas++;
+      expect(pontos[i].t - pontos[i - 1].t).toBeLessThanOrEqual(0.0021);
+      expect(Math.abs(pontos[i].escalaX)).toBeCloseTo(Math.abs(pontos[i - 1].escalaX));
+    }
+    expect(trocas).toBeGreaterThanOrEqual(6);
+  });
+
   it('a duração da subida bate com a fase da floresta', async () => {
     const { trajetoDaEscalada, DURACAO_DA_ENTRADA } = await import('../animacaoSagui');
     const { duracaoDaFase } = await import('../florestaDoDia');

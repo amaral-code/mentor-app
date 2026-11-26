@@ -249,7 +249,17 @@ export function trajetoDaEscalada(yChao: number, yPorta: number, x: number): { p
   // Pé no chão (começo) e porta (fim) ficam centrados no tronco, sem lean.
   pontos[0] = { ...pontos[0], x };
   pontos[pontos.length - 1] = { ...pontos[pontos.length - 1], x, y: yPorta, giro: 0, escalaX: 1, escalaY: 1 };
-  return { pontos, duracaoMs: m.duracaoMs * CICLOS_DA_ESCALADA };
+  // A troca de braço (espelho) tem de ser instantânea. Interpolando de
+  // +0,93 para -1 em 50 ms a imagem passava por largura zero e aparecia um
+  // risco fino no tronco a cada agarrada. Um quadro com o sinal antigo
+  // logo antes da troca faz o espelho virar de uma vez.
+  const comTroca: Ponto[] = [pontos[0]];
+  for (let i = 1; i < pontos.length; i++) {
+    const p = pontos[i];
+    if (Math.sign(p.escalaX) !== Math.sign(pontos[i - 1].escalaX)) comTroca.push({ ...p, t: p.t - 0.002, escalaX: -p.escalaX });
+    comTroca.push(p);
+  }
+  return { pontos: comTroca, duracaoMs: m.duracaoMs * CICLOS_DA_ESCALADA };
 }
 
 export const DURACAO_DA_ENTRADA = 1100;

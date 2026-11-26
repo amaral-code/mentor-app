@@ -63,14 +63,20 @@ describe('proximaFase', () => {
     expect(proximaFase('dentro', 'fimDaAnimacao')).toBe('dentro');
   });
 
-  it('trocar de árvore recomeça a subida, mas não com a toca aberta', () => {
-    expect(proximaFase('pronto', 'mudouDeArvore')).toBe('subindo');
-    expect(proximaFase('saindo', 'mudouDeArvore')).toBe('subindo');
+  it('trocar de árvore faz o sagui correr até ela e depois subir, mas não com a toca aberta', () => {
+    expect(proximaFase('pronto', 'mudouDeArvore')).toBe('correndo');
+    expect(proximaFase('saindo', 'mudouDeArvore')).toBe('correndo');
     expect(proximaFase('dentro', 'mudouDeArvore')).toBe('dentro');
+    expect(proximaFase('correndo', 'fimDaAnimacao')).toBe('subindo');
+  });
+
+  it('correndo, tocar não entra e trocar de novo não recomeça', () => {
+    expect(proximaFase('correndo', 'tocar')).toBe('correndo');
+    expect(proximaFase('correndo', 'mudouDeArvore')).toBe('correndo');
   });
 
   it('movimento reduzido: nenhuma fase espera', () => {
-    for (const f of ['subindo', 'entrando', 'saindo'] as Fase[]) expect(duracaoDaFase(f, true)).toBe(0);
+    for (const f of ['correndo', 'subindo', 'entrando', 'saindo'] as Fase[]) expect(duracaoDaFase(f, true)).toBe(0);
     expect(duracaoDaFase('subindo', false)).toBeGreaterThan(0);
   });
 });

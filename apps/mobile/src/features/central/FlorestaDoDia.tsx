@@ -31,6 +31,7 @@ import {
   type Fase,
 } from '@mentor/core/florestaDoDia';
 import { DURACAO_DA_ENTRADA, INICIO_DO_ZOOM, MOVIMENTOS, ZOOM_FINAL, trajetoDaEntrada, trajetoDaEscalada } from '@mentor/core/animacaoSagui';
+import { DURACAO_DA_CORRIDA, POSE_DA_CORRIDA, pesNoPercurso, trajetoDaCorrida, type PoseDaCorrida } from '@mentor/core/corridaDoSagui';
 import {
   CAMINHO_DA_FOLHA,
   CONTORNO_DO_EFEITO,
@@ -45,7 +46,7 @@ import {
 } from '@mentor/core/cutsceneDaToca';
 import { anunciar, vibrar } from '../../ui/acessibilidade';
 import { Botao } from '../../ui/Botao';
-import { imagemSagui } from '../../ui/sagui';
+import { imagemSagui, type PoseSagui } from '../../ui/sagui';
 import { Texto } from '../../ui/Texto';
 import { cor, raio } from '../../ui/tema';
 import { acertoPorMateria, registrarComprovacao } from '@mentor/core/painelAluno';
@@ -55,6 +56,7 @@ import {
   SOBRE_O_TIPO,
   TIPO_DA_ESPECIE,
   acertos,
+  falaDaChegada,
   falaDeAbertura,
   falaDoFim,
   avancar,
@@ -296,6 +298,119 @@ function EfeitosDaCena({ fase, largura, alturaToca }: { fase: Fase; largura: num
         <UmEfeito key={`${fase}-${i}`} e={e} tamanho={tamanho} ancora={ancoras[e.ancora]} />
       ))}
     </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+const POSES_DA_CORRIDA = Object.keys(POSE_DA_CORRIDA) as PoseDaCorrida[];
+
+/** Uma pose da corrida: todas andam juntas, só a da vez fica visível. */
+function PoseCorrendo({ pose, pontos, tamanho }: { pose: PoseDaCorrida; pontos: ReturnType<typeof trajetoDaCorrida>['pontos']; tamanho: number }) {
+  const x = useSharedValue(pontos[0].x);
+  const y = useSharedValue(pontos[0].y);
+  const ex = useSharedValue(pontos[0].escalaX);
+  const ey = useSharedValue(pontos[0].escalaY);
+  const giro = useSharedValue(pontos[0].giro);
+  const opac = useSharedValue(pontos[0].pose === pose ? 1 : 0);
+  useEffect(() => {
+    const tempos = pontos.map((p) => p.t);
+    const lin = Easing.linear;
+    x.value = emSequencia(pontos.map((p) => p.x), tempos, DURACAO_DA_CORRIDA, lin);
+    y.value = emSequencia(pontos.map((p) => p.y), tempos, DURACAO_DA_CORRIDA, lin);
+    ex.value = emSequencia(pontos.map((p) => p.escalaX), tempos, DURACAO_DA_CORRIDA, lin);
+    ey.value = emSequencia(pontos.map((p) => p.escalaY), tempos, DURACAO_DA_CORRIDA, lin);
+    giro.value = emSequencia(pontos.map((p) => p.giro), tempos, DURACAO_DA_CORRIDA, lin);
+    opac.value = emSequencia(pontos.map((p) => (p.pose === pose ? 1 : 0)), tempos, DURACAO_DA_CORRIDA, lin);
+    return () => [x, y, ex, ey, giro, opac].forEach((v) => cancelAnimation(v));
+  }, [pontos, pose, x, y, ex, ey, giro, opac]);
+  // O core dá o giro como aparece na tela; aqui o giro vem antes do
+  // espelho na lista, então já sai certo sem trocar o sinal.
+  const estilo = useAnimatedStyle(() => ({
+    opacity: opac.value,
+    transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${giro.value}deg` }, { scaleX: ex.value }, { scaleY: ey.value }],
+  }));
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: tamanho, height: tamanho, transformOrigin: ['50%', '100%', 0] }, estilo]}>
+      <Image source={imagemSagui(POSE_DA_CORRIDA[pose] as PoseSagui)} style={{ width: tamanho, height: tamanho, resizeMode: 'contain' }} accessible={false} />
+    </Animated.View>
+  );
+}
+
+function PoeiraDaCorrida({ x, y, t, grande, tamanho }: { x: number; y: number; t: number; grande: boolean; tamanho: number }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.value = withDelay(t * DURACAO_DA_CORRIDA, withTiming(1, { duration: grande ? 550 : 400, easing: Easing.out(Easing.quad) }));
+    return () => cancelAnimation(p);
+  }, [p, t, grande]);
+  const fim = grande ? 2 : 1.6;
+  const estilo = useAnimatedStyle(() => ({
+    opacity: interpolate(p.value, [0, 0.15, 1], [0, 0.85, 0]),
+    transform: [{ translateY: -10 * p.value }, { scale: interpolate(p.value, [0, 0.15, 1], [0.4, 1, fim]) }],
+  }));
+  const w = tamanho * (grande ? 0.42 : 0.24);
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: x - w / 2, top: y - w * 0.35, width: w, height: w * 0.5, borderRadius: w, backgroundColor: '#D6C3A5' }, estilo]} />;
+}
+
+/**
+ * A corrida até a árvore seguinte (@mentor/core/corridaDoSagui): desce
+ * da toca, galopa pelo caminho deitado para a frente como um macaquinho,
+ * freia no pé da árvore nova e faz o "bora!" antes de subir.
+ */
+function SaguiCorrendo({
+  de,
+  para,
+  arvores,
+  canto,
+  largura,
+  alturaArvore,
+}: {
+  de: number;
+  para: number;
+  arvores: Arvore[];
+  canto: (indice: number) => { x: number; y: number } | null;
+  largura: number;
+  alturaArvore: number;
+}) {
+  const tamanho = Math.round(largura * 0.46);
+  const percurso = useMemo(() => {
+    const pes = arvores.map((a) => {
+      const c = canto(a.indice);
+      return c ? { x: c.x + largura / 2, y: c.y + alturaArvore } : null;
+    });
+    const trecho = pesNoPercurso(pes, de, para);
+    const origem = canto(de);
+    if (!origem || trecho.some((p) => !p)) return null;
+    const escala = largura / QUADRO_ARVORE.largura;
+    const toca = centroDaToca(arvores[de].alturaToca);
+    const saida = { x: origem.x + toca.x * escala - tamanho / 2, y: origem.y + toca.y * escala - tamanho * 0.62 };
+    return { ...trajetoDaCorrida(saida, trecho as { x: number; y: number }[], tamanho), chegada: trecho[trecho.length - 1] as { x: number; y: number } };
+    // Mede uma vez por corrida.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [de, para, largura, alturaArvore, tamanho]);
+
+  const balao = useSharedValue(0);
+  useEffect(() => {
+    balao.value = withDelay(DURACAO_DA_CORRIDA * 0.82, withTiming(1, { duration: 250, easing: Easing.out(Easing.back(1.6)) }));
+    return () => cancelAnimation(balao);
+  }, [balao]);
+  const estiloBalao = useAnimatedStyle(() => ({ opacity: Math.min(1, balao.value * 1.5), transform: [{ scale: 0.6 + 0.4 * balao.value }] }));
+  if (!percurso) return null;
+  const { pontos, poeiras, chegada } = percurso;
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 20 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {poeiras.map((p, i) => (
+        <PoeiraDaCorrida key={i} {...p} tamanho={tamanho} />
+      ))}
+      {POSES_DA_CORRIDA.map((pose) => (
+        <PoseCorrendo key={pose} pose={pose} pontos={pontos} tamanho={tamanho} />
+      ))}
+      <Animated.View style={[estilos.balaoCorrida, { left: chegada.x - 110, top: chegada.y - tamanho * 1.45 }, estiloBalao]}>
+        <Texto negrito cor={cor.tinta900} style={{ textAlign: 'center' }}>
+          {falaDaChegada(arvores[para].especie)}
+        </Texto>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -792,17 +907,24 @@ export function FlorestaDoDia({ tarefas }: { tarefas: MicroTask[] }) {
   const tocas = useRef<(ComponentRef<typeof View> | null)[]>([]);
   const [origem, setOrigem] = useState({ x: width / 2, y: 300 });
 
+  // De qual árvore ele sai correndo (ver o web).
   const primeira = useRef(true);
+  const indiceAnterior = useRef(indiceSagui);
+  const [corrida, setCorrida] = useState<{ de: number; para: number } | null>(null);
   useEffect(() => {
     if (primeira.current) {
       primeira.current = false;
       return;
     }
+    if (fase !== 'dentro' && fase !== 'correndo') setCorrida({ de: indiceAnterior.current, para: indiceSagui });
+    indiceAnterior.current = indiceSagui;
     disparar('mudouDeArvore');
+    // fase de propósito fora das dependências: só a troca de árvore dispara.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [indiceSagui, disparar]);
 
   useEffect(() => {
-    if (fase !== 'subindo' && fase !== 'entrando' && fase !== 'saindo') return;
+    if (fase !== 'correndo' && fase !== 'subindo' && fase !== 'entrando' && fase !== 'saindo') return;
     const t = setTimeout(() => disparar('fimDaAnimacao'), duracaoDaFase(fase, reduzido));
     return () => clearTimeout(t);
   }, [fase, reduzido, disparar]);
@@ -814,6 +936,8 @@ export function FlorestaDoDia({ tarefas }: { tarefas: MicroTask[] }) {
   /* Tocar na árvore só leva o sagui até ela; entrar na missão é sempre
      pelo botão "Iniciar missão" (ver o web). */
   function levarSaguiAte(indice: number) {
+    // Correndo, ele já está a caminho de uma árvore: o toque espera.
+    if (fase === 'correndo') return;
     if (indice !== indiceSagui) setEscolhida(indice);
   }
 
@@ -849,6 +973,15 @@ export function FlorestaDoDia({ tarefas }: { tarefas: MicroTask[] }) {
     return pontos.length === floresta.arvores.length ? caminhoEntreArvores(pontos) : '';
   }, [floresta.arvores, linhas, larguraLista, largura, alturaArvore]);
 
+  /* Canto de cada árvore na lista: o mesmo cálculo do caminho, para a
+     corrida passar por cima da terra. */
+  const cantoDaArvore = (indice: number) => {
+    const a = floresta.arvores[indice];
+    const l = linhas[indice];
+    if (!a || !l || !larguraLista) return null;
+    return { x: a.lado === 'esquerda' ? 0 : larguraLista - largura, y: l.y + (l.altura - alturaArvore) / 2 };
+  };
+
   return (
     <View style={estilos.cena} onLayout={(e) => setTamanhoCena({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <CeuDaFloresta largura={tamanhoCena.w} altura={tamanhoCena.h} />
@@ -865,6 +998,9 @@ export function FlorestaDoDia({ tarefas }: { tarefas: MicroTask[] }) {
           <Path d={caminho} fill="none" stroke="#E9D5B5" strokeWidth={22} strokeLinecap="round" />
           <Path d={caminho} fill="none" stroke="#FFF7E8" strokeWidth={4} strokeLinecap="round" strokeDasharray="2 16" />
         </Svg>
+      ) : null}
+      {fase === 'correndo' && !reduzido && corrida ? (
+        <SaguiCorrendo key={`${corrida.de}-${corrida.para}`} de={corrida.de} para={corrida.para} arvores={floresta.arvores} canto={cantoDaArvore} largura={largura} alturaArvore={alturaArvore} />
       ) : null}
       {floresta.arvores.map((a) => {
         const comSagui = a.indice === indiceSagui;
@@ -896,8 +1032,8 @@ export function FlorestaDoDia({ tarefas }: { tarefas: MicroTask[] }) {
                 pointerEvents="none"
                 style={{ position: 'absolute', left: toca.x * escala - 10, top: toca.y * escala - 10, width: 20, height: 20 }}
               />
-              {comSagui && !reduzido && !floresta.todasFeitas ? <EfeitosDaCena fase={fase} largura={largura} alturaToca={a.alturaToca} /> : null}
-              {comSagui ? <SaguiNoTronco fase={fase} largura={largura} alturaToca={a.alturaToca} todasFeitas={floresta.todasFeitas} /> : null}
+              {comSagui && !reduzido && !floresta.todasFeitas && fase !== 'correndo' ? <EfeitosDaCena fase={fase} largura={largura} alturaToca={a.alturaToca} /> : null}
+              {comSagui && fase !== 'correndo' ? <SaguiNoTronco fase={fase} largura={largura} alturaToca={a.alturaToca} todasFeitas={floresta.todasFeitas} /> : null}
               {a.estado === 'feita' ? (
                 <View style={estilos.selo}>
                   <Ionicons name="checkmark" size={18} color={cor.branco} />
@@ -929,7 +1065,7 @@ export function FlorestaDoDia({ tarefas }: { tarefas: MicroTask[] }) {
                   icone="play"
                   variante="ambar"
                   aoTocar={() => iniciarMissao(a.indice)}
-                  desabilitado={fase === 'entrando' || fase === 'dentro'}
+                  desabilitado={fase === 'correndo' || fase === 'entrando' || fase === 'dentro'}
                   rotuloAcessivel={`Iniciar missão: ${a.tarefa.titulo}`}
                   compacto
                   estilo={{ marginTop: 8, alignSelf: 'stretch' }}
@@ -974,6 +1110,7 @@ const TERRA = '#5A341A';
 
 
 const estilos = StyleSheet.create({
+  balaoCorrida: { position: 'absolute', width: 220, alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, borderWidth: 2, borderColor: '#E2E8F0', backgroundColor: '#FFFFFF' },
   missaoPop: { fontSize: 36, lineHeight: 42, fontWeight: '900', textShadowColor: 'rgba(245,158,11,0.75)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 14 },
   cena: { borderRadius: 28, borderWidth: 2, borderColor: '#E0F2FE', overflow: 'visible', paddingHorizontal: 10, paddingTop: 20, paddingBottom: 12 },
   floresta: { gap: 4, paddingVertical: 8, width: '100%', maxWidth: 480, alignSelf: 'center' },

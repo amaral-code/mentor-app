@@ -28,6 +28,7 @@ import {
   trajetoDaEscalada,
   type Ponto,
 } from '@mentor/core/animacaoSagui';
+import { DURACAO_DA_CORRIDA, POSE_DA_CORRIDA, pesNoPercurso, trajetoDaCorrida, type PoseDaCorrida } from '@mentor/core/corridaDoSagui';
 import {
   CAMINHO_DA_FOLHA,
   CONTORNO_DO_EFEITO,
@@ -44,6 +45,7 @@ import {
   SOBRE_O_TIPO,
   TIPO_DA_ESPECIE,
   acertos,
+  falaDaChegada,
   falaDeAbertura,
   falaDoFim,
   avancar,
@@ -270,6 +272,87 @@ function EfeitosDaCena({ fase, larguraArvore, alturaToca }: { fase: Fase; largur
           </m.span>
         );
       })}
+    </span>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+const POSES_DA_CORRIDA = Object.keys(POSE_DA_CORRIDA) as PoseDaCorrida[];
+
+/**
+ * A corrida até a árvore seguinte (@mentor/core/corridaDoSagui): desce
+ * da toca, galopa pelo caminho de terra deitado para a frente, como um
+ * macaquinho, levantando poeira a cada pisada, freia no pé da árvore
+ * nova e faz o "bora!" antes de subir. Posição medida na lista, pelos
+ * mesmos elementos que desenham o caminho.
+ */
+function SaguiCorrendo({ de, para, arvoreRefs, largura }: { de: Arvore; para: Arvore; arvoreRefs: (HTMLDivElement | null)[]; largura: number }) {
+  const tamanho = Math.round(largura * 0.46);
+  const percurso = useMemo(() => {
+    const pes = arvoreRefs.map((el) => (el ? { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight } : null));
+    const trecho = pesNoPercurso(pes, de.indice, para.indice);
+    const origem = arvoreRefs[de.indice];
+    if (!origem || trecho.some((p) => !p)) return null;
+    const escala = largura / QUADRO_ARVORE.largura;
+    const toca = centroDaToca(de.alturaToca);
+    const saida = { x: origem.offsetLeft + toca.x * escala - tamanho / 2, y: origem.offsetTop + toca.y * escala - tamanho * 0.62 };
+    return { ...trajetoDaCorrida(saida, trecho as { x: number; y: number }[], tamanho), chegada: trecho[trecho.length - 1] as { x: number; y: number } };
+    // Mede uma vez por corrida: a lista não muda de lugar no meio dela.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [de.indice, para.indice, largura, tamanho]);
+  if (!percurso) return null;
+  const { pontos, poeiras, chegada } = percurso;
+  const segundos = DURACAO_DA_CORRIDA / 1000;
+  const tempos = pontos.map((p) => p.t);
+  const movimento: TargetAndTransition = {
+    x: pontos.map((p) => p.x),
+    y: pontos.map((p) => p.y),
+    scaleX: pontos.map((p) => p.escalaX),
+    scaleY: pontos.map((p) => p.escalaY),
+    // O core dá o giro como ele aparece na tela. No CSS do motion o giro
+    // vem antes do espelho, então com escalaX negativo ele inverteria.
+    rotate: pontos.map((p) => p.giro * Math.sign(p.escalaX)),
+  };
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-30">
+      {poeiras.map((p, i) => {
+        const w = tamanho * (p.grande ? 0.42 : 0.24);
+        return (
+          <m.span
+            key={i}
+            className="absolute rounded-full"
+            style={{ left: p.x - w / 2, top: p.y - w * 0.35, width: w, height: w * 0.5, background: '#D6C3A5' }}
+            initial={{ opacity: 0, scale: 0.4 }}
+            animate={{ opacity: [0, 0.85, 0], scale: [0.4, 1, p.grande ? 2 : 1.6], y: [0, -4, -10] }}
+            transition={{ delay: p.t * segundos, duration: p.grande ? 0.55 : 0.4, times: [0, 0.15, 1], ease: 'easeOut' }}
+          />
+        );
+      })}
+      {POSES_DA_CORRIDA.map((pose) => (
+        <m.img
+          key={pose}
+          src={POSE(POSE_DA_CORRIDA[pose])}
+          alt=""
+          width={tamanho}
+          height={tamanho}
+          className="absolute left-0 top-0 object-contain select-none drop-shadow-sm"
+          style={{ width: tamanho, height: tamanho, transformOrigin: '50% 100%' }}
+          initial={{ ...Object.fromEntries(Object.entries(movimento).map(([k, v]) => [k, (v as number[])[0]])), opacity: pontos[0].pose === pose ? 1 : 0 }}
+          animate={{ ...movimento, opacity: pontos.map((p) => (p.pose === pose ? 1 : 0)) }}
+          transition={{ duration: segundos, times: tempos, ease: 'linear' }}
+        />
+      ))}
+      {/* "Bora!" no pé da árvore nova, dizendo que missão vem por aí. */}
+      <m.span
+        className="absolute whitespace-nowrap rounded-2xl border-2 border-slate-200 bg-white px-3 py-1.5 text-sm font-extrabold text-tinta-900 shadow-lip"
+        style={{ left: chegada.x, top: chegada.y - tamanho * 1.35, x: '-50%' }}
+        initial={{ opacity: 0, scale: 0.6 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ delay: segundos * 0.82, duration: 0.25, ease: 'backOut' }}
+      >
+        {falaDaChegada(para.especie)}
+      </m.span>
     </span>
   );
 }
@@ -716,18 +799,26 @@ export function FlorestaDoDia({
   }, []);
 
   // Trocou de árvore (tarefa concluída ou toque em outra): sobe de novo.
+  // De qual árvore ele sai correndo: a anterior. A primeira vez que a
+  // floresta aparece ele só sobe, não há de onde correr.
   const primeira = useRef(true);
+  const indiceAnterior = useRef(indiceSagui);
+  const [corrida, setCorrida] = useState<{ de: number; para: number } | null>(null);
   useEffect(() => {
     if (primeira.current) {
       primeira.current = false;
       return;
     }
+    if (fase !== 'dentro' && fase !== 'correndo') setCorrida({ de: indiceAnterior.current, para: indiceSagui });
+    indiceAnterior.current = indiceSagui;
     disparar('mudouDeArvore');
+    // fase de propósito fora das dependências: só a troca de árvore dispara.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [indiceSagui, disparar]);
 
   // Fases animadas terminam sozinhas, no tempo que o core manda.
   useEffect(() => {
-    if (fase !== 'subindo' && fase !== 'entrando' && fase !== 'saindo') return;
+    if (fase !== 'correndo' && fase !== 'subindo' && fase !== 'entrando' && fase !== 'saindo') return;
     const t = window.setTimeout(() => disparar('fimDaAnimacao'), duracaoDaFase(fase, reduzir));
     return () => window.clearTimeout(t);
   }, [fase, reduzir, disparar]);
@@ -741,6 +832,8 @@ export function FlorestaDoDia({
      pelo botão "Iniciar missão": entrar ao tocar na árvore pegava quem só
      estava rolando a tela. */
   function levarSaguiAte(indice: number) {
+    // Correndo, ele já está a caminho de uma árvore: o toque espera.
+    if (fase === 'correndo') return;
     if (indice !== indiceSagui) setEscolhida(indice);
   }
 
@@ -800,6 +893,15 @@ export function FlorestaDoDia({
             <path d={caminho} fill="none" stroke="#FFF7E8" strokeWidth={4} strokeLinecap="round" strokeDasharray="2 16" />
           </svg>
         )}
+        {fase === 'correndo' && !reduzir && corrida && floresta.arvores[corrida.de] && floresta.arvores[corrida.para] && (
+          <SaguiCorrendo
+            key={`${corrida.de}-${corrida.para}`}
+            de={floresta.arvores[corrida.de]}
+            para={floresta.arvores[corrida.para]}
+            arvoreRefs={arvoreRefs.current}
+            largura={largura}
+          />
+        )}
         {floresta.arvores.map((a) => {
           const comSagui = a.indice === indiceSagui;
           const esquerda = a.lado === 'esquerda';
@@ -855,10 +957,10 @@ export function FlorestaDoDia({
                   className="absolute pointer-events-none"
                   style={{ left: toca.x * escala - 10, top: toca.y * escala - 10, width: 20, height: 20 }}
                 />
-                {comSagui && !reduzir && !floresta.todasFeitas && (
+                {comSagui && !reduzir && !floresta.todasFeitas && fase !== 'correndo' && (
                   <EfeitosDaCena key={fase} fase={fase} larguraArvore={largura} alturaToca={a.alturaToca} />
                 )}
-                {comSagui && (
+                {comSagui && fase !== 'correndo' && (
                   <SaguiNoTronco
                     fase={fase}
                     larguraArvore={largura}
@@ -891,7 +993,7 @@ export function FlorestaDoDia({
                   <button
                     type="button"
                     onClick={() => iniciarMissao(a.indice)}
-                    disabled={fase === 'entrando' || fase === 'dentro'}
+                    disabled={fase === 'correndo' || fase === 'entrando' || fase === 'dentro'}
                     className="btn-ambar mt-2.5 w-full h-12 px-4 uppercase text-sm inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
                     aria-label={`Iniciar missão: ${a.tarefa.titulo}`}
                   >

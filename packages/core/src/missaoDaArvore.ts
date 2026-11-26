@@ -34,6 +34,11 @@ export const SOBRE_O_TIPO: Record<TipoMissao, { nome: string; explicacao: string
   umaOuOutra: { nome: 'Uma ou outra', explicacao: 'Duas respostas, só uma é a certa.', quantidade: 4, tom: 'laranja' },
 };
 
+/** O que o sagui diz ao chegar correndo na árvore nova, antes de subir. */
+export function falaDaChegada(especie: Especie): string {
+  return `Agora é ${SOBRE_O_TIPO[TIPO_DA_ESPECIE[especie]].nome.toLowerCase()}. Bora!`;
+}
+
 /** O que o sagui diz ao abrir a missão: o que vem e quanto precisa acertar. */
 export function falaDeAbertura(tipo: TipoMissao, materia: string, total: number): string {
   const precisa = precisaAcertar(total);

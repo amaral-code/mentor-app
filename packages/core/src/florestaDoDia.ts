@@ -74,14 +74,18 @@ export function montarFloresta(tarefas: MicroTask[]): Floresta {
  * saída ele volta para a porta da toca. Uma função pura para os dois apps
  * não divergirem sobre o que vem depois do quê.
  */
-export type Fase = 'subindo' | 'pronto' | 'entrando' | 'dentro' | 'saindo';
+export type Fase = 'correndo' | 'subindo' | 'pronto' | 'entrando' | 'dentro' | 'saindo';
 export type Evento = 'tocar' | 'fimDaAnimacao' | 'fechar' | 'mudouDeArvore';
 
 export function proximaFase(fase: Fase, evento: Evento): Fase {
-  // Trocar de árvore (tarefa concluída ou toque em outra) recomeça a subida,
-  // menos com a toca aberta: o aluno sai primeiro.
-  if (evento === 'mudouDeArvore') return fase === 'dentro' ? fase : 'subindo';
+  // Trocar de árvore (tarefa concluída ou toque em outra): o sagui corre
+  // pelo caminho até a nova e depois sobe. Com a toca aberta, não: o aluno
+  // sai primeiro. Correndo, também não: ele já está a caminho.
+  if (evento === 'mudouDeArvore') return fase === 'dentro' || fase === 'correndo' ? fase : 'correndo';
   switch (fase) {
+    case 'correndo':
+      // Tocar no "Iniciar" no meio da corrida não entra: ele nem subiu.
+      return evento === 'fimDaAnimacao' ? 'subindo' : fase;
     case 'subindo':
       if (evento === 'fimDaAnimacao') return 'pronto';
       // Quem tem pressa não precisa esperar a subida terminar.
@@ -102,6 +106,8 @@ export function proximaFase(fase: Fase, evento: Evento): Fase {
 export function duracaoDaFase(fase: Fase, reduzido: boolean): number {
   if (reduzido) return 0;
   switch (fase) {
+    case 'correndo':
+      return 2600; // DURACAO_DA_CORRIDA (corridaDoSagui)
     case 'subindo':
       return 1800; // três ciclos de escalada (animacaoSagui)
     case 'entrando':

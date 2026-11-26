@@ -11,7 +11,7 @@ Monorepo (npm workspaces + Turborepo). Rode tudo da raiz:
 ```bash
 npm run dev      # app web na porta 5180 (já inclui o back-end /api)
 npm run build    # turbo: tsc -b && vite build do @mentor/web
-npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 987 testes
+npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 998 testes
 npm run lint     # oxlint (barra APIs de navegador em packages/*)
 npm run typecheck       # turbo: tsc em todos os workspaces
 npm run gen:types       # regera os tipos do banco a partir das migrations
@@ -301,6 +301,26 @@ compatível com esse padrão.
 
 Registre aqui toda alteração relevante: rota nova, schema novo, componente
 principal, regra de permissão. Mais recente no topo.
+
+### 2026-11-26 (2) — Sagui corre de uma árvore para a outra
+- Pedido do dono: ao trocar de árvore (tarefa concluída ou toque em
+  outra), o sagui desce da toca, **galopa pelo caminho de terra como um
+  macaquinho** (corpo deitado para a frente, mãos quase no chão,
+  alternando salto esticado e pisada encolhida, poeira a cada pisada),
+  freia no pé da árvore nova, faz o "bora!" com um balão dizendo o tipo
+  da missão (`falaDaChegada`) e só então sobe.
+- Fase nova **`correndo`** em `proximaFase` (2600 ms): `mudouDeArvore`
+  leva a ela, e o fim dela leva a `subindo`. Correndo, "Iniciar" fica
+  desabilitado e tocar em outra árvore espera ele chegar.
+- Trajeto em `@mentor/core/corridaDoSagui`, sobre a mesma curva de
+  `caminhoEntreArvores`, passando pelas árvores do meio quando o pulo é
+  de mais de uma. Termina exatamente onde a subida começa (teste).
+- **Não há desenho de quatro patas.** O galope usa as poses de corrida
+  da arte original (pose_12 e pose_19) inclinadas, e o "bora!" é a
+  pose_07. O app ganhou essas três em 256 px.
+- Troca de pose e de espelho é instantânea (quadro duplicado no mesmo
+  lugar). Corrigido de quebra: a escalada interpolava o espelho de +0,93
+  para -1 e aparecia um risco fino no tronco a cada agarrada.
 
 ### 2026-11-26 — Cutscene do sagui entrando na árvore
 - Pedido do dono: a cutscene foi desenhada no Figma ("Cutscene · Sagui
