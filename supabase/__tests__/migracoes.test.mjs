@@ -1,9 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
-import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { criarBancoComMigracoes } from '../bancoLocal.mjs';
 
 /**
  * As migracoes rodando num Postgres DE VERDADE (PGlite em WASM), com RLS
@@ -23,39 +19,6 @@ import { fileURLToPath } from 'node:url';
  * O ambiente emula o minimo do Supabase: schema auth, auth.users,
  * auth.uid() lendo uma GUC, e os papeis anon/authenticated.
  */
-
-const AQUI = path.dirname(fileURLToPath(import.meta.url));
-const MIGRACOES = path.join(AQUI, '..', 'migrations');
-
-const ARQUIVOS = [
-  '003_schema_completo.sql',
-  '004_fix_recursao_ligas.sql',
-  '005_loja_compra_servidor.sql',
-  '006_ligas_e_comunidade.sql',
-  '007_entrada_por_codigo.sql',
-  '008_corrige_nivel.sql',
-  '009_tarefa_idempotente.sql',
-  '010_bemestar_marketplace_foco.sql',
-  '011_bemestar_funcoes_rls.sql',
-  '012_persona_ativa_texto.sql',
-  '013_redacao_por_foto.sql',
-  '014_quiz_antirrepeticao.sql',
-  '015_quiz_desempenho.sql',
-  '016_conversas_chat.sql',
-  '017_reiniciar_indice.sql',
-  '018_instituicao_convites.sql',
-  '019_focus_metrics.sql',
-  '020_insights_turma.sql',
-  '021_onboarding.sql',
-  '022_termometro_cognitivo.sql',
-  '023_sala_foco.sql',
-  '024_vinculo_por_codigo.sql',
-  '025_resumo_para_responsavel.sql',
-  '026_professor_por_turma.sql',
-  '027_psicologo_consentimento_prontuario.sql',
-  '028_conta_demonstracao.sql',
-  '029_corrige_insights_escala.sql',
-];
 
 let db;
 let aluno;
@@ -79,28 +42,31 @@ async function comoUsuario(uid, sql, params = []) {
   }
 }
 
+/**
+ * Executa com auth.uid() = uid, mas com o papel do DONO das funções (sem
+ * RLS nem grants). Serve para testar a fórmula de `creditar_moedas_foco`,
+ * que desde a 031 só é chamada por dentro de `encerrar_sessao_foco`.
+ */
+async function comoDono(uid, sql, params = []) {
+  await db.exec('begin');
+  try {
+    await db.query(`select set_config('app.uid', $1, true)`, [uid]);
+    const r = await db.query(sql, params);
+    await db.exec('commit');
+    return r;
+  } catch (e) {
+    await db.exec('rollback');
+    throw e;
+  }
+}
+
 const linhas = async (uid, sql, params) => (await comoUsuario(uid, sql, params)).rows;
 const primeira = async (uid, sql, params) => (await comoUsuario(uid, sql, params)).rows[0];
 
 beforeAll(async () => {
-  db = await PGlite.create({ extensions: { btree_gist } });
-
-  await db.exec(`
-    create schema if not exists auth;
-    create table if not exists auth.users (
-      id uuid primary key default gen_random_uuid(), email text unique,
-      raw_user_meta_data jsonb default '{}'::jsonb, created_at timestamptz default now());
-    create or replace function auth.uid() returns uuid language sql stable as $$
-      select nullif(current_setting('app.uid', true), '')::uuid $$;
-    do $$ begin create role anon; exception when duplicate_object then null; end $$;
-    do $$ begin create role authenticated; exception when duplicate_object then null; end $$;
-    do $$ begin create role service_role; exception when duplicate_object then null; end $$;
-    grant usage on schema public to anon, authenticated, service_role;
-  `);
-
-  for (const arquivo of ARQUIVOS) {
-    await db.exec(fs.readFileSync(path.join(MIGRACOES, arquivo), 'utf8'));
-  }
+  // Schema auth emulado + todas as migrations, na ordem (supabase/bancoLocal.mjs).
+  // O mesmo banco gera os tipos de @mentor/api: teste e tipos nunca divergem.
+  db = await criarBancoComMigracoes();
 
   // No Supabase o papel authenticated ja vem com grant nas tabelas do
   // schema public; aqui isso e reproduzido depois das migracoes.
@@ -120,6 +86,8 @@ beforeAll(async () => {
     revoke all on function public.mesmo_mundo(uuid, uuid) from authenticated;
     revoke all on function public.preparar_demonstracao(text, text, text, text, text) from authenticated;
     revoke all on function public.limpar_demonstracao() from authenticated;
+    -- 031: a porta antiga das moedas (cliente dizia início e fim) fechou.
+    revoke all on function public.creditar_moedas_foco(timestamptz, timestamptz, integer, text) from authenticated;
   `);
 
   const criar = async (email, nome) =>
@@ -467,11 +435,146 @@ describe('marketplace', () => {
   });
 });
 
+describe('objetivo do aluno (033)', () => {
+  it('o dono grava curso, universidade e data da prova; outro aluno nao', async () => {
+    await comoUsuario(aluno, `update public.perfis set curso_desejado = 'Medicina', universidade_desejada = 'UFMG', data_prova = current_date + 200 where id = $1`, [aluno]);
+    const r = await primeira(aluno, `select curso_desejado, universidade_desejada from public.perfis where id = $1`, [aluno]);
+    expect(r).toEqual({ curso_desejado: 'Medicina', universidade_desejada: 'UFMG' });
+    await comoUsuario(estranho, `update public.perfis set curso_desejado = 'Nada' where id = $1`, [aluno]);
+    expect((await primeira(aluno, `select curso_desejado from public.perfis where id = $1`, [aluno])).curso_desejado).toBe('Medicina');
+  });
+
+  it('data da prova com ano digitado errado e recusada', async () => {
+    await expect(
+      comoUsuario(aluno, `update public.perfis set data_prova = current_date + interval '20 years' where id = $1`, [aluno]),
+    ).rejects.toThrow(/fora do intervalo/);
+  });
+});
+
+describe('chat da liga, codigo e denuncia (032)', () => {
+  let liga;
+  const mandar = (uid, texto) =>
+    primeira(uid, `insert into public.mensagens_liga (liga_id, conteudo) values ($1, $2) returning id`, [liga, texto]);
+
+  beforeAll(async () => {
+    // Liga PRIVADA criada pelo aluno: só entra quem tiver o código.
+    liga = (await primeira(aluno,
+      `insert into public.ligas (nome, criador_id, privada, codigo) values ('Liga de Exatas', $1, true, 'EXA123') returning id`, [aluno])).id;
+    await comoUsuario(aluno, `insert into public.liga_membros (liga_id, user_id) values ($1, $2)`, [liga, aluno]);
+  });
+
+  it('quem nao e membro nao ve a liga privada, mas entra pelo codigo', async () => {
+    expect(await linhas(estranho, `select id from public.ligas where id = $1`, [liga])).toHaveLength(0);
+    const r = await primeira(estranho, `select public.entrar_na_liga_por_codigo(' exa123 ') as id`);
+    expect(r.id).toBe(liga);
+    expect(await linhas(estranho, `select id from public.ligas where id = $1`, [liga])).toHaveLength(1);
+    await expect(comoUsuario(estranho, `select public.entrar_na_liga_por_codigo('NAOEXISTE')`)).rejects.toThrow(/codigo invalido/);
+  });
+
+  it('membro manda e le; quem esta fora nao le nem manda', async () => {
+    const m = await mandar(aluno, 'Alguém resolveu a 12 de cálculo do cubo?');
+    expect(m.id).toBeTruthy();
+    expect(await linhas(estranho, `select conteudo from public.mensagens_liga where liga_id = $1`, [liga])).toHaveLength(1);
+    expect(await linhas(psicologo, `select conteudo from public.mensagens_liga where liga_id = $1`, [liga])).toHaveLength(0);
+    await expect(mandar(psicologo, 'oi')).rejects.toThrow();
+  });
+
+  it('palavrao e barrado no servidor, nos dois chats', async () => {
+    await expect(mandar(aluno, 'que porra de questão')).rejects.toThrow(/moderacao/);
+    await expect(
+      comoUsuario(aluno, `insert into public.mensagens_comunidade (autor_id, conteudo) values ($1, 'seu FDP')`, [aluno]),
+    ).rejects.toThrow(/moderacao/);
+  });
+
+  it('tres denuncias de pessoas diferentes escondem a mensagem; uma so nao', async () => {
+    await comoUsuario(responsavel, `select public.entrar_na_liga_por_codigo('EXA123')`);
+    await comoUsuario(psicologo, `select public.entrar_na_liga_por_codigo('EXA123')`);
+    const alvo = (await mandar(estranho, 'mensagem chata')).id;
+    const denunciar = (uid) =>
+      comoUsuario(uid, `insert into public.denuncias_mensagem (origem, mensagem_id, motivo) values ('liga', $1, 'ofensiva')`, [alvo]);
+
+    await denunciar(aluno);
+    await expect(denunciar(aluno)).rejects.toThrow(); // a mesma pessoa não conta duas vezes
+    expect(await linhas(aluno, `select id from public.mensagens_liga where id = $1`, [alvo])).toHaveLength(1);
+
+    await denunciar(responsavel);
+    await denunciar(psicologo);
+    expect(await linhas(aluno, `select id from public.mensagens_liga where id = $1`, [alvo])).toHaveLength(0);
+    // O autor ainda vê a própria mensagem (sabe que algo aconteceu).
+    expect(await linhas(estranho, `select id from public.mensagens_liga where id = $1`, [alvo])).toHaveLength(1);
+  });
+
+  it('nao denuncia o que nao consegue ver', async () => {
+    const outra = (await primeira(responsavel,
+      `insert into public.ligas (nome, criador_id, privada) values ('Liga fechada', $1, true) returning id`, [responsavel])).id;
+    await comoUsuario(responsavel, `insert into public.liga_membros (liga_id, user_id) values ($1, $2)`, [outra, responsavel]);
+    const msg = (await primeira(responsavel, `insert into public.mensagens_liga (liga_id, conteudo) values ($1, 'só nossa') returning id`, [outra])).id;
+    await expect(
+      comoUsuario(aluno, `insert into public.denuncias_mensagem (origem, mensagem_id) values ('liga', $1)`, [msg]),
+    ).rejects.toThrow();
+  });
+});
+
+describe('sessao de foco no relogio do servidor (031)', () => {
+  /** Volta o início da sessão aberta, como se o aluno estivesse há `min` minutos longe da tela. */
+  const envelhecer = (id, min) =>
+    db.query(`update public.sessoes_foco_abertas set iniciada_em = now() - make_interval(mins => $2::int) where id = $1`, [id, min]);
+  const abrir = async (uid, modo = 'enem') =>
+    (await primeira(uid, `select * from public.iniciar_sessao_foco($1)`, [modo])).sessao_id;
+  const fechar = (uid, id, minutos, interrupcoes = 0) =>
+    primeira(uid, `select * from public.encerrar_sessao_foco($1, $2, $3)`, [id, minutos, interrupcoes]);
+
+  it('o cliente nao chama mais a porta antiga, que aceitava inicio e fim', async () => {
+    await expect(
+      comoUsuario(estranho, `select * from public.creditar_moedas_foco(now() - interval '4 hours', now(), 0, 'maratona')`),
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it('paga o menor entre o que o aparelho mediu e o que o servidor viu passar', async () => {
+    const id = await abrir(estranho);
+    await envelhecer(id, 30);
+    // O aparelho diz 240 minutos (relógio adiantado, ou mentira): vale 30.
+    const r = await fechar(estranho, id, 240);
+    expect(r.minutos).toBe(30);
+    expect(r.moedas_creditadas).toBe(37); // 30 min, faixa 1.25, modo enem
+  });
+
+  it('sessao recem aberta nao paga nada, diga o aparelho o que disser', async () => {
+    const id = await abrir(estranho);
+    const r = await fechar(estranho, id, 120);
+    expect(r.moedas_creditadas).toBe(0);
+  });
+
+  it('nao fecha duas vezes nem fecha a sessao de outro aluno', async () => {
+    const id = await abrir(estranho);
+    await envelhecer(id, 20);
+    await expect(fechar(aluno, id, 20)).rejects.toThrow(/inexistente/);
+    await fechar(estranho, id, 20);
+    await expect(fechar(estranho, id, 20)).rejects.toThrow(/inexistente/);
+  });
+
+  it('abrir outra sessao fecha a anterior sem pagar', async () => {
+    const primeiraId = await abrir(estranho);
+    await envelhecer(primeiraId, 60);
+    const segunda = await abrir(estranho);
+    expect(segunda).not.toBe(primeiraId);
+    await expect(fechar(estranho, primeiraId, 60)).rejects.toThrow(/inexistente/);
+    const abertas = await linhas(estranho, `select id from public.sessoes_foco_abertas where encerrada_em is null`);
+    expect(abertas.map((a) => a.id)).toEqual([segunda]);
+  });
+
+  it('o aluno nao abre nem altera sessao direto na tabela', async () => {
+    await expect(
+      comoUsuario(estranho, `insert into public.sessoes_foco_abertas (user_id, iniciada_em) values ($1, now() - interval '3 hours')`, [estranho]),
+    ).rejects.toThrow();
+  });
+});
+
 describe('escudo de dopamina', () => {
-  const creditar = (min, interrupcoes = 0, modo = 'enem') =>
-    primeira(aluno,
+  const creditar = async (min, interrupcoes = 0, modo = 'enem') =>
+    (await comoDono(aluno,
       `select * from public.creditar_moedas_foco(now() - make_interval(mins => $1::int), now(), $2::int, $3)`,
-      [min, interrupcoes, modo]);
+      [min, interrupcoes, modo])).rows[0];
 
   it('a formula do banco bate com a de focusShield.ts', async () => {
     expect((await creditar(25)).moedas_creditadas).toBe(31);
@@ -480,14 +583,14 @@ describe('escudo de dopamina', () => {
   });
 
   it('recalcula os minutos pelo relogio do servidor', async () => {
-    const r = await primeira(aluno,
-      `select * from public.creditar_moedas_foco(now() - interval '10 minutes', now(), 0, 'maratona')`);
+    const r = (await comoDono(aluno,
+      `select * from public.creditar_moedas_foco(now() - interval '10 minutes', now(), 0, 'maratona')`)).rows[0];
     expect(r.minutos).toBe(10);
   });
 
   it('recusa sessao no futuro', async () => {
     await expect(
-      comoUsuario(aluno, `select * from public.creditar_moedas_foco(now(), now() + interval '2 hours', 0, 'enem')`),
+      comoDono(aluno, `select * from public.creditar_moedas_foco(now(), now() + interval '2 hours', 0, 'enem')`),
     ).rejects.toThrow();
   });
 
