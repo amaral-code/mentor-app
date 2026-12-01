@@ -1,0 +1,10 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": []
+  },
+  "include": ["app", "src", "modules/focus-shield/index.ts", "expo-env.d.ts", "nativewind-env.d.ts"]
+}

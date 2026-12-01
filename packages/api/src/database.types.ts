@@ -336,6 +336,33 @@ export type Database = {
         }
         Relationships: []
       }
+      denuncias_mensagem: {
+        Row: {
+          id: number
+          origem: string
+          mensagem_id: number
+          denunciante_id: string
+          motivo: string
+          criado_em: string
+        }
+        Insert: {
+          id?: number
+          origem: string
+          mensagem_id: number
+          denunciante_id?: string
+          motivo?: string
+          criado_em?: string
+        }
+        Update: {
+          id?: number
+          origem?: string
+          mensagem_id?: number
+          denunciante_id?: string
+          motivo?: string
+          criado_em?: string
+        }
+        Relationships: []
+      }
       desafios_redacao: {
         Row: {
           id: number
@@ -783,6 +810,33 @@ export type Database = {
         }
         Relationships: []
       }
+      mensagens_liga: {
+        Row: {
+          id: number
+          liga_id: string
+          autor_id: string
+          conteudo: string
+          oculta: boolean
+          criado_em: string
+        }
+        Insert: {
+          id?: number
+          liga_id: string
+          autor_id?: string
+          conteudo: string
+          oculta?: boolean
+          criado_em?: string
+        }
+        Update: {
+          id?: number
+          liga_id?: string
+          autor_id?: string
+          conteudo?: string
+          oculta?: boolean
+          criado_em?: string
+        }
+        Relationships: []
+      }
       modulos_audio: {
         Row: {
           id: string
@@ -915,6 +969,9 @@ export type Database = {
           turno_estudo: string | null
           data_nascimento: string | null
           codigo_vinculo: string | null
+          curso_desejado: string | null
+          universidade_desejada: string | null
+          data_prova: string | null
         }
         Insert: {
           id: string
@@ -936,6 +993,9 @@ export type Database = {
           turno_estudo?: string | null
           data_nascimento?: string | null
           codigo_vinculo?: string | null
+          curso_desejado?: string | null
+          universidade_desejada?: string | null
+          data_prova?: string | null
         }
         Update: {
           id?: string
@@ -957,6 +1017,9 @@ export type Database = {
           turno_estudo?: string | null
           data_nascimento?: string | null
           codigo_vinculo?: string | null
+          curso_desejado?: string | null
+          universidade_desejada?: string | null
+          data_prova?: string | null
         }
         Relationships: []
       }
@@ -1509,6 +1572,30 @@ export type Database = {
         }
         Relationships: []
       }
+      sessoes_foco_abertas: {
+        Row: {
+          id: string
+          user_id: string
+          modo: string
+          iniciada_em: string
+          encerrada_em: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          modo?: string
+          iniciada_em?: string
+          encerrada_em?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          modo?: string
+          iniciada_em?: string
+          encerrada_em?: string | null
+        }
+        Relationships: []
+      }
       sessoes_offline: {
         Row: {
           id: number
@@ -1841,6 +1928,18 @@ export type Database = {
         }
         Returns: boolean
       }
+      encerrar_sessao_foco: {
+        Args: {
+          p_sessao: string
+          p_minutos_offline: number
+          p_interrupcoes?: number
+        }
+        Returns: {
+          saldo: number
+          moedas_creditadas: number
+          minutos: number
+        }[]
+      }
       enfileirar_notificacao: {
         Args: {
           p_user: string
@@ -1849,6 +1948,12 @@ export type Database = {
           p_titulo: string
           p_corpo: string
           p_payload?: Json
+        }
+        Returns: string
+      }
+      entrar_na_liga_por_codigo: {
+        Args: {
+          p_codigo: string
         }
         Returns: string
       }
@@ -1901,6 +2006,15 @@ export type Database = {
           p_motivo: string
         }
         Returns: number
+      }
+      iniciar_sessao_foco: {
+        Args: {
+          p_modo?: string
+        }
+        Returns: {
+          sessao_id: string
+          iniciada_em: string
+        }[]
       }
       insights_turma_24h: {
         Args: {
@@ -2079,6 +2193,13 @@ export type Database = {
         Args: {
           p_psicologo: string
           p_participante: string
+        }
+        Returns: boolean
+      }
+      pode_ver_mensagem: {
+        Args: {
+          p_origem: string
+          p_mensagem: number
         }
         Returns: boolean
       }
@@ -2335,6 +2456,12 @@ export type Database = {
           distracoes_media: number
           fracao_madrugada: number
         }[]
+      }
+      texto_ofensivo: {
+        Args: {
+          p_texto: string
+        }
+        Returns: boolean
       }
       vincular_instituicao: {
         Args: {

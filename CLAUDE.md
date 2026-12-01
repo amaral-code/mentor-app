@@ -11,7 +11,7 @@ Monorepo (npm workspaces + Turborepo). Rode tudo da raiz:
 ```bash
 npm run dev      # app web na porta 5180 (já inclui o back-end /api)
 npm run build    # turbo: tsc -b && vite build do @mentor/web
-npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 781 testes
+npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 998 testes
 npm run lint     # oxlint (barra APIs de navegador em packages/*)
 npm run typecheck       # turbo: tsc em todos os workspaces
 npm run gen:types       # regera os tipos do banco a partir das migrations
@@ -28,6 +28,9 @@ precisam passar. O projeto tem baseline limpo — qualquer erro novo é seu.
 ## Arquitetura
 
 ```
+apps/mobile/              app Expo (@mentor/mobile): área do aluno no Android, iOS e web (M3)
+  app/                    rotas do Expo Router; portas por papel em app/_layout.tsx
+  modules/focus-shield/   Escudo de Dopamina nativo (Expo Module, Kotlin + Swift)
 apps/web/                 app Vite (@mentor/web)
   src/app/AppShell.tsx    sidebar (md+) + barra inferior e folha "Mais" (mobile), lazy import por aba
   src/App.tsx             gating: login -> troca de senha -> onboarding -> papel
@@ -38,6 +41,7 @@ apps/web/                 app Vite (@mentor/web)
 packages/core/            @mentor/core: tipos e engines sem DOM (é onde fica a lógica e os testes)
 packages/api/             @mentor/api: cliente Supabase, repositórios, tipos do banco gerados
 packages/state/           @mentor/state: stores Zustand (appStore é o principal)
+packages/ui-tokens/       @mentor/ui-tokens: cores, espaço e raio do web e do app (com teste de contraste AA)
 server/worker.js          BACK-END ÚNICO (ver abaixo)
 api/                      Vercel Functions
 supabase/                 migrations + bancoLocal.mjs (PGlite para testes e tipos)
@@ -56,7 +60,12 @@ funções**. Os testes do web instalam o adaptador web pelo
 `apps/web/vitest.config.ts`, então `vi.stubEnv` continua valendo.
 
 Navegação é **por estado** (`activeTab` no `appStore`), não por rota. Não há
-router: tudo vive em `/`.
+router: tudo vive em `/`. **No app mobile é o contrário**: Expo Router, uma
+rota por tela, e o papel decide quais rotas existem (`Stack.Protected`).
+
+No mobile, `plataforma().origemBackend()` é a URL do site
+(`EXPO_PUBLIC_SITE_URL`): sem ela `urlBackendIA('/generate')` vira um
+`fetch('/api/generate')` sem destino. No web é vazia (mesma origem).
 
 Papéis: `student`, `parent`, `teacher`, `educator`, `psychologist`, `admin`.
 Cada um cai numa árvore diferente em `App.tsx`.
@@ -293,18 +302,170 @@ compatível com esse padrão.
 Registre aqui toda alteração relevante: rota nova, schema novo, componente
 principal, regra de permissão. Mais recente no topo.
 
-### 2026-11-16 (2) — Revisão de código
+### 2026-12-01 — Revisão de código
 - **Migration 030 — rodar no Supabase.** O teto diário de moedas do foco
   virava o dia às 21h de Brasília (o `::date::timestamptz` da 011 volta a
   data no fuso UTC) e somava pelo início da sessão: estudar à noite
   furava as 500 moedas. Agora soma por `criado_em` (hora do pagamento) a
-  partir da meia-noite real de Brasília. Teste novo prova a virada.
-- Lint zerado (23 avisos). Dependências de `useEffect`: ações de store
-  entram no array; os que omitem de propósito (AudioPlayer, relatório
-  semanal) têm exceção com o motivo. `PainelCuidado` assinava a store do
+  partir da meia-noite real de Brasília. Teste novo prova a virada. Roda
+  ANTES da 031 (que chama `creditar_moedas_foco` por dentro e já previa
+  a 030); o teste usa `comoDono` porque desde a 031 o aluno não chama a
+  função direto.
+- Lint zerado (23 avisos + 3 que vieram com o app nativo). Dependências
+  de `useEffect`: ações de store entram no array; os que omitem de
+  propósito (AudioPlayer, relatório semanal, sagui da `FlorestaDoDia`)
+  têm exceção com o motivo. `PainelCuidado` assinava a store do
   marketplace inteira e re-renderizava a cada mudança: agora usa seletores.
-- DOMPurify 3.4.13 → 3.4.18 (vulnerabilidade crítica de XSS, via Mermaid).
+- DOMPurify 3.4.13 → 3.5.0 (vulnerabilidade crítica de XSS, via Mermaid).
 - Mais 11 consultas dos repositórios tipadas com os tipos gerados.
+- `regraPontuacao` ganhou 30 s: varre web, pacotes e app mobile, e no
+  `npm test` com os seis workspaces em paralelo estourava os 5 s padrão.
+
+### 2026-11-26 (2) — Sagui corre de uma árvore para a outra
+- Pedido do dono: ao trocar de árvore (tarefa concluída ou toque em
+  outra), o sagui desce da toca, **galopa pelo caminho de terra como um
+  macaquinho** (corpo deitado para a frente, mãos quase no chão,
+  alternando salto esticado e pisada encolhida, poeira a cada pisada),
+  freia no pé da árvore nova, faz o "bora!" com um balão dizendo o tipo
+  da missão (`falaDaChegada`) e só então sobe.
+- Fase nova **`correndo`** em `proximaFase` (2600 ms): `mudouDeArvore`
+  leva a ela, e o fim dela leva a `subindo`. Correndo, "Iniciar" fica
+  desabilitado e tocar em outra árvore espera ele chegar.
+- Trajeto em `@mentor/core/corridaDoSagui`, sobre a mesma curva de
+  `caminhoEntreArvores`, passando pelas árvores do meio quando o pulo é
+  de mais de uma. Termina exatamente onde a subida começa (teste).
+- **Não há desenho de quatro patas.** O galope usa as poses de corrida
+  da arte original (pose_12 e pose_19) inclinadas, e o "bora!" é a
+  pose_07. O app ganhou essas três em 256 px.
+- Troca de pose e de espelho é instantânea (quadro duplicado no mesmo
+  lugar). Corrigido de quebra: a escalada interpolava o espelho de +0,93
+  para -1 e aparecia um risco fino no tronco a cada agarrada.
+
+### 2026-11-26 — Cutscene do sagui entrando na árvore
+- Pedido do dono: a cutscene foi desenhada no Figma ("Cutscene · Sagui
+  entra na árvore", página "Animação do sagui") e passada para o web e o
+  app. Os efeitos são DADOS em `@mentor/core/cutsceneDaToca`, medidos em
+  tamanhos de sagui e com tempo dentro de cada fase (há teste: efeito que
+  passasse do fim da fase seria cortado na troca).
+- Subida: poeira no pulo do chão e uma folha caindo a cada agarrada.
+  Porta: brilho dourado pulsando na toca e estrelinhas. Entrada: brilho
+  crescendo, linhas de velocidade no salto, "puf" de estrelas quando ele
+  some no buraco e tremor da câmera durante o zoom (no máximo 5 px).
+- Dentro da toca: "MISSÃO!" pula ao abrir (`POP_DO_TITULO`); o rótulo
+  de cima virou "Árvore 1 de 3". O "MISSÃO!" é decorativo para leitor de
+  tela (o título da tarefa continua sendo o cabeçalho que recebe o foco).
+- Movimento reduzido e plano completo: nenhum efeito.
+- Durações das fases não mudaram (subida 1800 ms, entrada 1100 ms).
+
+### 2026-11-16 (4) — Floresta do dia no lugar da trilha
+- Pedido do dono: as bolinhas do Plano do Dia viraram **árvores**, uma
+  por tarefa. O sagui sobe o tronco até a toca; "Entrar na toca" faz ele
+  entrar, e a toca abre num círculo a partir do buraco, com a tarefa em
+  a missão. Web (`dashboard/FlorestaDoDia`)
+  e app (`central/FlorestaDoDia`) leem o mesmo desenho e a mesma ordem
+  de fases de `@mentor/core/florestaDoDia`.
+- **Dentro da árvore é quiz, não escrita** (decisão do dono, substitui a
+  comprovação por foto ou parágrafo na Central). O formato da árvore
+  decide a missão (`@mentor/core/missaoDaArvore`): redonda é múltipla
+  escolha, pinheiro é verdadeiro ou falso, nuvem é "uma ou outra". As
+  três saem do banco embutido de questões; a matéria começa pela que o
+  aluno mais erra. **A tarefa só conclui com 60% de acerto**; abaixo
+  disso, tenta de novo com outras questões. É isso que segura o XP agora:
+  chutar não passa. Tarefa feita continua travada.
+- A toca prende o sagui na árvore enquanto está aberta: ao comprovar, a
+  primeira tarefa aberta vira a seguinte, e sem a trava a toca trocava de
+  árvore com o aluno lá dentro.
+- Movimento reduzido: sem subida nem círculo, a toca só aparece.
+- O modal de comprovação saiu do web e do app (`Comprovacao.tsx` apagado).
+- **Animação do sagui** (`@mentor/core/animacaoSagui`): um movimento por
+  pose (26), só com transformação da arte original, sem desenho novo. A
+  escalada alterna "pulando" com o espelho dela (um braço de cada vez);
+  na porta ele acena (pose_15, o arquivo "acenando" na verdade medita);
+  a entrada agacha, pula e mergulha, e a câmera dá zoom no buraco antes
+  da missão abrir, onde ele cai de pé. O mergulho termina ANTES do zoom:
+  depois dele o sagui apareceria nove vezes maior.
+- **Só o botão "Iniciar missão" entra na missão** (pedido do dono). Tocar
+  na árvore só leva o sagui até ela; o rótulo acessível não promete
+  entrada. Árvore redesenhada: contorno escuro no estilo adesivo dos
+  botões, copa com sombra e brilho, tronco com casca e galhos, toca com
+  moldura de madeira, estrelinhas na árvore da vez, frutas e flores na feita.
+- **Dentro da toca** com mais clima: a árvore bonita aparece pela boca da
+  toca lá em cima (janela com moldura de madeira), luz quente descendo em
+  feixe e vaga-lumes no escuro. O sagui cai de pé e os passos aparecem.
+  No app o feixe é `RadialGradient` do react-native-svg.
+- **Cenário da floresta**: céu em degradê com sol e nuvens, caminho de
+  terra ligando os pés das árvores (`caminhoEntreArvores`, medido na
+  tela), cartão adesivo com o tipo da missão em selo de cor e ícone
+  (céu, violeta, laranja). Na missão, o sagui abre falando o que vem e
+  quanto precisa acertar (`falaDeAbertura`); no fim, estrelas e o sagui
+  com a bandeira quando passa (`falaDoFim`). No app o SVG do céu recebe
+  o tamanho em número: em porcentagem não cobria a área no web do Expo.
+
+### 2026-11-16 (3) — M2: app base Expo (Android, iOS e notebook)
+- **Design system** (#30): `@mentor/ui-tokens` é a fonte única das cores;
+  o `tailwind.config.js` do web e o `tema.ts` do app leem dela. Teste de
+  contraste AA (texto branco em botão e faixa foi para os tons 700).
+  NativeWind configurado; catálogo de componentes em Mais (só em dev).
+- **Rotas por papel** (#31): `@mentor/core/rotasPorPapel` decide grupo e
+  destino; família, professor, secretaria e psicólogo têm grupo próprio
+  com `Stack.Protected`. Rota de outro papel cai no `+not-found`, que
+  redireciona. `sairDaConta` limpa stores, cache e chaves `mm_*`.
+- **Entrada social** (#32): link mágico por e-mail, Google (navegador do
+  sistema, PKCE) e Apple nativo no iOS. Deep link `midnightmentor://entrar`.
+  **Precisa configurar no Supabase**: provedores Google e Apple e o
+  redirect `midnightmentor://entrar` (passo a passo em `apps/mobile/README.md`).
+- **Primeiro acesso completo** (#33) e tour das abas. **Migration 033 —
+  rodar no Supabase depois da 032**: `perfis.curso_desejado`,
+  `universidade_desejada` e `data_prova`, com validação. A Central mostra
+  quantos dias faltam para a prova.
+- **Acessibilidade** (#34): alto contraste (do app e do sistema) e cores
+  de acerto e erro para daltonismo (`@mentor/core/acessibilidadeCores`),
+  na mesma chave do web. Roteiro manual de TalkBack e VoiceOver em
+  `docs/acessibilidade-mobile.md`.
+- **Responsivo** (#35): `@mentor/core/layoutResponsivo` (390, 820, 1366).
+  Barra lateral a partir do tablet. O conteúdo media pela janela e
+  passava por baixo da barra; agora desconta. Quiz no teclado (1 a 5,
+  A a E, Enter), anel de foco e hover nos botões e cartões.
+- **EAS** (#36): `eas.json` (development, preview, production),
+  `app.config.js` com variante por perfil, workflow `eas.yml`. **Falta
+  rodar `eas init`** e cadastrar `EXPO_TOKEN` e `EAS_PROJECT_ID` no GitHub.
+
+### 2026-11-16 (2) — M3: funcionalidades do aluno no app nativo
+- **`apps/mobile`** (Expo SDK 58, Expo Router), com o mínimo do M2 que o
+  M3 precisava: plataforma mobile, sessão do Supabase no cofre do sistema
+  (expo-secure-store, em pedaços), login, troca de senha, primeiro acesso
+  compacto, abas do aluno e kit de UI com os tokens do visual lúdico.
+  Design system (NativeWind, #30), auth social (#32), onboarding completo
+  (#33) e EAS (#36) continuam no M2. README em `apps/mobile/README.md`.
+- Telas: Central (#37), Mentor (#38), Redação por foto (#39), Quiz e
+  Flashcards (#40), Revisões e agenda (#41), Modo Foco e FocusShield
+  (#42), Pílulas de áudio (#43), Caderno e Studio (#44), Ligas, mural e
+  ranking (#45), Bem-estar e crise (#46), Loja do Sagui (#47).
+- **Streaming do Mentor**: `/api/chat/completions` aceita `stream: true`
+  e devolve SSE (`server/chatStream.js`). O bloco ```frustracao``` nunca
+  sai num pedaço. O web continua no JSON inteiro até ganhar o leitor.
+- **Migration 031 — rodar no Supabase DEPOIS de publicar o app.** Sessão
+  de foco no relógio do servidor (`iniciar_sessao_foco`,
+  `encerrar_sessao_foco`); `creditar_moedas_foco` perde o EXECUTE para
+  quem está logado (um RPC com "now() menos 4 horas" pagava o teto do
+  dia). App velho em cache não credita moedas depois dela.
+- **Migration 032 — rodar no Supabase depois da 031.** `mensagens_liga`
+  no Realtime (as mensagens moravam em `ligas.dados` e uma apagava a
+  outra), `entrar_na_liga_por_codigo` (liga privada não tinha por onde
+  entrar), moderação no servidor nos dois chats e `denuncias_mensagem`
+  (3 denúncias de pessoas diferentes escondem a mensagem).
+- **Moderação corrigida**: `includes` fazia "cu" bloquear "cálculo",
+  "cubo", "curso", "cultura" e "escuta"; "vai estudar" e "some os
+  valores" eram bullying; "crente" estava na lista de palavrões.
+- Lógica nova nos pacotes, usada pelos dois apps: `carregarDados`,
+  `chatStream`, `textoFormatado`, `mentorLocal`, `painelAluno`,
+  `sessaoQuiz`, `flashcards`, `calendarioRevisoes`, `pomodoro`,
+  `roteiroPilula`, `mapaMental`, `estudioCaderno`, `ociosidade`,
+  `marcosXp`, `relatorioSemanal`, `ChatLigaRepository`, ranking paginado.
+- `regraPontuacao` passou a varrer `apps/mobile`. 886 testes.
+- **Não verificado em aparelho**: Kotlin/Swift do FocusShield, áudio com
+  a tela bloqueada, câmera e desempenho. As telas foram abertas no export
+  web do Expo com Supabase simulado. Precisa de development build (#36).
 
 ### 2026-11-16 — M1: monorepo e núcleo compartilhado
 - **Monorepo** (npm workspaces + Turborepo). O app Vite foi para
@@ -389,7 +550,7 @@ principal, regra de permissão. Mais recente no topo.
   virou **barra superior** (ofensiva, XP, nível) + **barra inferior**
   (Central, Mentor, Quiz, Ligas, Mais); "Mais" abre uma folha com as outras
   abas, com o mesmo `data-tab` que o tour procura.
-- **Central em trilha**: as tarefas do Plano do Dia viram bolinhas em
+- **Central em trilha** (substituída pela floresta em 2026-11-16): as tarefas do Plano do Dia viram bolinhas em
   zigue-zague (`TrilhaDoDia`). Tocar na bolinha abre a MESMA comprovação de
   antes; tarefa concluída continua travada (anti XP infinito).
 - **Login numa tela só**: escolher o perfil apenas seleciona; "Entrar" usa
@@ -587,6 +748,15 @@ principal, regra de permissão. Mais recente no topo.
 
 ## Pendências conhecidas
 
+- **App nativo nunca rodou num aparelho**: o FocusShield (Kotlin/Swift),
+  o áudio em segundo plano e a câmera precisam de um development build
+  (EAS, #36). Roteiro em `apps/mobile/modules/focus-shield/README.md`.
+- Login com Google e Apple no app depende de configurar os provedores e o
+  redirect no Supabase; o primeiro build depende de `eas init` (#32, #36).
+- Texto do overlay de crise do app nativo precisa de revisão de psicólogo
+  antes das lojas (#46). Revisão das denúncias de chat é do painel da
+  escola (M6): hoje a mensagem só some com 3 denúncias.
+
 - A chave **`service_role` do Supabase** que estava em 18 scripts de `tools/`
   saiu do código (2026-11-15), mas continua no histórico do git, válida até
   2036. Precisa ser **rotacionada no painel do Supabase** (issue #18).
@@ -597,3 +767,7 @@ principal, regra de permissão. Mais recente no topo.
   formato não bate com a linha crua (select com `perfis(nome)` embutido, ou
   linha única tratada à parte). Ex.: `vincular_por_codigo` devolve
   `parentesco` nulo, mas `VinculoResponsavel.parentesco` é `string`.
+- `npm audit` aponta 8 vulnerabilidades (2 altas, 4 moderadas, 2 baixas)
+  nas dependências que vieram com o app Expo. Não avaliadas ainda.
+- Testes que medem tempo (`quizLotes > roda de fato em paralelo`) oscilam
+  quando a máquina está carregada (os seis workspaces em paralelo).
