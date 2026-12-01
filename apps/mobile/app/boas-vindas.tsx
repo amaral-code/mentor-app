@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { userRepository } from '@mentor/api/UserRepository';
-import { supabaseRepository } from '@mentor/api/SupabaseRepository';
 import { marcarOnboardingLocal } from '@mentor/core/onboardingLocal';
 import {
   apagarRascunho,

@@ -144,7 +144,13 @@ describe('regra de escrita: sem travessão nem hífen solto no texto do usuário
     }
 
     expect(infratores).toEqual([]);
-  });
+    /*
+     * 30 s, e nao os 5 s padrao: este teste monta a arvore sintatica de
+     * todo o codigo de tela (web, pacotes e app mobile). Sozinho leva ~3 s,
+     * mas no `npm test` o turbo roda os seis workspaces em paralelo e ele
+     * estourava o limite sem nenhum texto errado.
+     */
+  }, 30_000);
 
   /* O detector precisa continuar distinguindo codigo de texto. Se um dia
      alguem trocar a arvore por regex de novo, estes casos quebram. */

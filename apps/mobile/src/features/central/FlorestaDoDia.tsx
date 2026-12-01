@@ -193,6 +193,10 @@ function SaguiNoTronco({ fase, largura, alturaToca, todasFeitas }: { fase: Fase;
       ey.value = withTiming(1, { duration: ms });
       opac.value = withTiming(1, { duration: ms / 2 });
     }
+    // `porta` e `tocaPx` sao objetos recriados a cada render: como
+    // dependencia, reiniciariam a animacao do sagui a cada quadro. As
+    // coordenadas (porta.x, tocaPx.y...) ja estao na lista e bastam.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [fase, todasFeitas, reduzido, porta.x, porta.y, chao, tamanho, tocaPx.x, tocaPx.y, x, y, ex, ey, giro, opac]);
 
   const estilo = useAnimatedStyle(() => ({
