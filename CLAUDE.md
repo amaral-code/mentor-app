@@ -11,7 +11,7 @@ Monorepo (npm workspaces + Turborepo). Rode tudo da raiz:
 ```bash
 npm run dev      # app web na porta 5180 (já inclui o back-end /api)
 npm run build    # turbo: tsc -b && vite build do @mentor/web
-npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 998 testes
+npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 1009 testes
 npm run lint     # oxlint (barra APIs de navegador em packages/*)
 npm run typecheck       # turbo: tsc em todos os workspaces
 npm run gen:types       # regera os tipos do banco a partir das migrations
@@ -301,6 +301,30 @@ compatível com esse padrão.
 
 Registre aqui toda alteração relevante: rota nova, schema novo, componente
 principal, regra de permissão. Mais recente no topo.
+
+### 2026-12-10 — Vídeo de apresentação na tela de login
+- Pedido do dono: o herói do login (primeira coluna no computador, topo
+  no celular) ganhou um vídeo de 26 s, sem áudio, que mostra o que o app
+  faz: floresta do dia com a cutscene do sagui, missão na toca, Mentor,
+  quiz com explicação, redação com nota e "Level up", foco e Escudo,
+  ligas, ranking, loja, revisões, celular e os quatro perfis.
+- **Feito com a interface real**: as telas são o app rodando, gravadas
+  pelo screencast do Chromium e montadas numa composição HTML renderizada
+  quadro a quadro. Scripts e passo a passo em `tools/video-apresentacao/`.
+  As respostas de IA que aparecem foram simuladas só no navegador da
+  captura (o ambiente não tinha chave); os componentes são os de verdade.
+- `VideoApresentacao.tsx`: as `<source>` só entram depois que a página
+  carregou E o vídeo está visível (o login nunca disputa banda com ele);
+  480p no celular, 720p no resto, WebM antes de MP4. Pausa fora da tela,
+  botão de pausa sempre visível (WCAG 2.2.2). Movimento reduzido,
+  economia de dados ou conexão 3G ou pior: só a capa, com play
+  (`modoDoVideo` em `@mentor/core/videoApresentacao`, com teste).
+- Arquivos em `apps/web/public/video/` com a **versão no nome**: o
+  `vercel.json` serve `/video/` com cache imutável de um ano. Vídeo novo
+  = versão nova. Fora do precache do service worker. Teste trava a
+  existência dos arquivos e o orçamento (480p até 2 MB, 720p até 3,5 MB).
+- O sagui e o balão que abriam o login saíram do herói; o sagui (pose_15,
+  a que acena) espia por cima do vídeo.
 
 ### 2026-11-26 (2) — Sagui corre de uma árvore para a outra
 - Pedido do dono: ao trocar de árvore (tarefa concluída ou toque em

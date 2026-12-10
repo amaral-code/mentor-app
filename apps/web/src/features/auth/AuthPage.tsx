@@ -5,6 +5,7 @@ import { userRepository } from '@mentor/api/UserRepository';
 import { isSupabaseConfigured } from '@mentor/api/supabase';
 import { UserRole } from '@mentor/core/types';
 import { ColorBlindnessToggle } from '../../shared/ui/ColorBlindnessToggle';
+import { VideoApresentacao } from './VideoApresentacao';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -344,22 +345,13 @@ export function AuthPage() {
       <ColorBlindnessToggle />
       <div className="min-h-dvh bg-white flex items-center justify-center px-5 py-8 md:p-10">
         <div className="w-full max-w-md md:max-w-5xl md:grid md:grid-cols-2 md:gap-14 md:items-center animate-fade-up">
-          {/* Herói: o sagui abre a tela, com o balão de fala. */}
+          {/* Herói: nome, promessa e o vídeo de apresentação feito com as
+              telas reais do app. O sagui, que abria a tela sozinho, agora
+              espia por cima do vídeo (ver VideoApresentacao). */}
           <div className="flex flex-col items-center text-center">
-            <div className="flex items-center gap-1 md:flex-col md:gap-4">
-              <img
-                src="/assets/sagui_acenando_2.png"
-                alt=""
-                width={240}
-                height={240}
-                className="w-28 h-28 md:w-60 md:h-60 shrink-0 object-contain motion-safe:animate-float-suave"
-              />
-              <div className="relative max-w-[200px] md:max-w-xs rounded-2xl border-2 border-slate-200 shadow-lip bg-white px-4 py-3 text-left md:text-center">
-                <p className="text-sm md:text-base font-bold text-tinta-900 leading-snug">Oi! Eu sou o sagui. Bora estudar pro ENEM?</p>
-              </div>
-            </div>
-            <h1 className="mt-5 text-[32px] md:text-5xl font-black text-azul-600 leading-tight tracking-tight">Midnight Mentor</h1>
+            <h1 className="text-[32px] md:text-5xl font-black text-azul-600 leading-tight tracking-tight">Midnight Mentor</h1>
             <p className="text-base md:text-lg font-semibold text-slate-500 mt-1">Seu mentor de estudos para o ENEM</p>
+            <VideoApresentacao className="mt-14 md:mt-20 w-full" />
             <div className="hidden md:inline-flex mt-6 items-center gap-2 text-xs font-bold text-slate-500 rounded-xl border-2 border-slate-200 px-3 py-2">
               <span className={`w-2 h-2 rounded-full ${isSupabaseConfigured() ? 'bg-emerald-500' : 'bg-red-500'}`} />
               {isSupabaseConfigured() ? 'Conectado ao banco de dados' : 'Banco não configurado'}

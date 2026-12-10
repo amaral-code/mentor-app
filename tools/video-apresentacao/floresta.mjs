@@ -1,0 +1,13 @@
+import { abrir, gravar, foto } from './comum.mjs';
+const { b, p } = await abrir();
+await p.waitForTimeout(4000);
+const btn = p.getByRole('button', { name: /Iniciar missão:/ });
+await btn.scrollIntoViewIfNeeded();
+await p.evaluate(() => window.scrollBy(0, 120));
+await p.waitForTimeout(800);
+await foto(p, 'floresta-antes');
+await gravar(p, 'floresta', async () => { await p.waitForTimeout(400); await btn.click(); }, 5200);
+await foto(p, 'missao');
+const alts = p.getByRole('group', { name: 'Alternativas' }).getByRole('button');
+console.log('alts', await alts.allTextContents());
+await b.close();

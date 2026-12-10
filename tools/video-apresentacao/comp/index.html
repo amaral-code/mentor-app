@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=block" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; background: #0B0F19; }
+  body { font-family: 'Nunito', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; width: 1280px; height: 720px; overflow: hidden; perspective: 1500px; perspective-origin: 50% 45%;
+    background: radial-gradient(120% 90% at 50% 40%, #233159 0%, #1E2538 45%, #0B0F19 100%); }
+  #bokeh { position: absolute; inset: 0; }
+  #grade { position: absolute; inset: -200px; opacity: .10;
+    background-image: linear-gradient(#4C8DF6 1px, transparent 1px), linear-gradient(90deg, #4C8DF6 1px, transparent 1px);
+    background-size: 80px 80px; transform-origin: 50% 50%;
+    -webkit-mask-image: radial-gradient(60% 60% at 50% 50%, #000 0%, transparent 75%); mask-image: radial-gradient(60% 60% at 50% 50%, #000 0%, transparent 75%); }
+  .brilhoFundo { position: absolute; border-radius: 50%; filter: blur(60px); mix-blend-mode: screen; }
+  .cena { position: absolute; inset: 0; perspective: 1500px; perspective-origin: 50% 42%; display: none; }
+  #mural { perspective: none; }
+
+  /* Janela da interface: o "cartão adesivo" do app, com lábio e borda. */
+  .placa { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; will-change: transform, filter; }
+  .janela { position: relative; border-radius: 22px; overflow: hidden; background: #fff;
+    box-shadow: 0 6px 0 #CBD5E1, 0 40px 90px rgba(4,8,20,.55), 0 0 0 2px rgba(255,255,255,.9); }
+  .barra { height: 30px; background: #F4F7FB; border-bottom: 2px solid #E2E8F0; display: flex; align-items: center; gap: 7px; padding-left: 16px; }
+  .barra i { width: 11px; height: 11px; border-radius: 50%; background: #CBD5E1; display: block; }
+  .barra i:nth-child(1) { background: #EF4444; } .barra i:nth-child(2) { background: #F59E0B; } .barra i:nth-child(3) { background: #10B981; }
+  .vista { position: relative; overflow: hidden; background: #fff; }
+  .vista img { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; }
+  .reflexo { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
+    background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 48%, rgba(255,255,255,.0) 60%); background-size: 300% 100%; opacity: 0; }
+
+  /* Tipografia: Nunito 900, branca, palavra a palavra. */
+  .texto { position: absolute; color: #fff; font-weight: 900; letter-spacing: -.02em; line-height: 1.02; }
+  .texto .p { display: inline-block; white-space: pre; will-change: transform, opacity, filter; }
+  .ambar { color: #FBBF24; } .ceu { color: #7FB0FF; } .verde { color: #34D399; } .violeta { color: #C4B5FD; }
+  .selo { position: absolute; display: inline-flex; align-items: center; gap: 10px; padding: 9px 18px 9px 12px; border-radius: 999px;
+    background: #fff; border: 2px solid #E2E8F0; box-shadow: 0 4px 0 #CBD5E1; color: #1E2538; font-weight: 900; font-size: 18px; letter-spacing: .08em; text-transform: uppercase; }
+  .selo b { width: 26px; height: 26px; border-radius: 9px; display: inline-block; }
+  .faixa { position: absolute; left: 0; right: 0; bottom: 0; height: 300px; pointer-events: none;
+    background: linear-gradient(to top, rgba(11,15,25,.92) 0%, rgba(11,15,25,.7) 45%, rgba(11,15,25,0) 100%); }
+
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  #vazamento { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; opacity: 0;
+    background: radial-gradient(40% 70% at 50% 50%, rgba(251,191,36,.9), rgba(245,158,11,.35) 45%, transparent 70%); }
+  #vinheta { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(85% 85% at 50% 50%, transparent 55%, rgba(5,8,16,.55) 100%); }
+  #listra { position: absolute; left: -20%; width: 140%; top: 50%; height: 3px; opacity: 0; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(253,224,71,.0) 10%, #FDE68A 50%, rgba(253,224,71,0) 90%, transparent); filter: blur(1px);
+    box-shadow: 0 0 30px 8px rgba(251,191,36,.6); }
+
+  .logo { position: absolute; width: 150px; height: 150px; border-radius: 40px; background: #2A3B63; box-shadow: 0 8px 0 #1E2538, 0 0 0 3px rgba(251,191,36,.55), 0 30px 90px rgba(245,158,11,.45);
+    display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .celular { position: absolute; left: 50%; top: 50%; width: 300px; height: 620px; border-radius: 48px; background: #0B0F19; padding: 12px;
+    box-shadow: 0 0 0 2px #3A5088, 0 40px 90px rgba(4,8,20,.7); }
+  .celular .tela { width: 100%; height: 100%; border-radius: 37px; overflow: hidden; position: relative; background: #fff; }
+  .celular .tela img { position: absolute; left: 0; top: 0; width: 276px; }
+  .papel { position: absolute; left: 50%; top: 50%; width: 262px; border-radius: 16px; box-shadow: 0 4px 0 #CBD5E1, 0 24px 50px rgba(4,8,20,.5); background: #fff; }
+  .papel img { width: 100%; display: block; border-radius: 16px; }
+  .cta { position: absolute; left: 50%; top: 50%; padding: 0 34px; height: 62px; border-radius: 18px; background: #F59E0B; box-shadow: 0 6px 0 #B45309;
+    display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 24px; letter-spacing: .06em; color: #fff; text-transform: uppercase; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="brilhoFundo" id="bf1" style="width:620px;height:620px;background:#2F6FDB"></div>
+  <div class="brilhoFundo" id="bf2" style="width:520px;height:520px;background:#D97706"></div>
+  <div id="grade"></div>
+  <canvas id="bokeh" width="1280" height="720"></canvas>
+
+  <!-- 0: abertura -->
+  <div class="cena" id="c0">
+    <div class="logo" id="c0logo"></div>
+    <div class="texto" id="c0marca" style="font-size:84px;left:0;right:0;text-align:center;top:420px"></div>
+    <div class="texto" id="c0frase" style="font-size:40px;font-weight:800;left:0;right:0;text-align:center;top:528px"></div>
+  </div>
+
+  <!-- 1: floresta ao vivo -->
+  <div class="cena" id="c1">
+    <div class="placa" id="p1"></div>
+    <div class="faixa"></div>
+    <div class="selo" id="s1" style="left:64px;top:560px"><b style="background:#10B981"></b>Floresta do dia</div>
+    <div class="texto" id="t1" style="font-size:54px;left:64px;top:622px"></div>
+  </div>
+
+  <!-- 2: missão na toca -->
+  <div class="cena" id="c2">
+    <div class="placa" id="p2"></div>
+    <div class="faixa"></div>
+    <div class="selo" id="s2" style="left:64px;top:560px"><b style="background:#F59E0B"></b>Missão na toca</div>
+    <div class="texto" id="t2" style="font-size:54px;left:64px;top:622px"></div>
+  </div>
+
+  <!-- 3: Mentor IA -->
+  <div class="cena" id="c3">
+    <div class="placa" id="p3"></div>
+    <div class="faixa"></div>
+    <div class="selo" id="s3" style="left:64px;top:560px"><b style="background:#4C8DF6"></b>Mentor com IA</div>
+    <div class="texto" id="t3" style="font-size:54px;left:64px;top:622px"></div>
+  </div>
+
+  <!-- 4: quiz -->
+  <div class="cena" id="c4">
+    <div class="placa" id="p4"></div>
+    <div class="faixa"></div>
+    <div class="selo" id="s4" style="left:64px;top:560px"><b style="background:#2F6FDB"></b>Quiz adaptativo</div>
+    <div class="texto" id="t4" style="font-size:54px;left:64px;top:622px"></div>
+  </div>
+
+  <!-- 5: redação -->
+  <div class="cena" id="c5">
+    <div class="placa" id="p5"></div>
+    <div class="placa" id="p5b"></div>
+    <div class="faixa"></div>
+    <div class="selo" id="s5" style="left:64px;top:560px"><b style="background:#7C3AED"></b>Redação 1000</div>
+    <div class="texto" id="t5" style="font-size:54px;left:64px;top:622px"></div>
+  </div>
+
+  <!-- 6: foco e escudo -->
+  <div class="cena" id="c6">
+    <div class="placa" id="p6"></div>
+    <div class="placa" id="p6b"></div>
+    <div class="faixa"></div>
+    <div class="selo" id="s6" style="left:64px;top:560px"><b style="background:#2A3B63;box-shadow:inset 0 0 0 2px #fff"></b>Foco e Escudo</div>
+    <div class="texto" id="t6" style="font-size:54px;left:64px;top:622px"></div>
+  </div>
+
+  <!-- 7: mosaico -->
+  <div class="cena" id="c7">
+    <div id="mural" style="position:absolute;left:50%;top:50%;transform-style:preserve-3d"></div>
+    <div class="texto" id="t7" style="font-size:104px;left:0;right:0;text-align:center;top:300px;text-shadow:0 8px 40px rgba(5,8,16,.8)"></div>
+  </div>
+
+  <!-- 8: celular -->
+  <div class="cena" id="c8">
+    <div class="placa" id="p8"></div>
+    <div class="celular" id="cel"><div class="tela"><img id="celimg" src="../saida/celular-floresta.png"></div></div>
+    <div class="texto" id="t8" style="font-size:56px;left:64px;top:270px;width:440px"></div>
+  </div>
+
+  <!-- 9: papéis -->
+  <div class="cena" id="c9">
+    <div class="papel" id="pp0"><img src="../saida/papel-0.png"></div>
+    <div class="papel" id="pp1"><img src="../saida/papel-3.png"></div>
+    <div class="papel" id="pp2"><img src="../saida/papel-2.png"></div>
+    <div class="papel" id="pp3"><img src="../saida/papel-1.png"></div>
+    <div class="texto" id="t9" style="font-size:58px;left:0;right:0;text-align:center;top:120px"></div>
+  </div>
+
+  <!-- 10: final -->
+  <div class="cena" id="c10">
+    <div class="logo" id="c10logo" style="width:96px;height:96px;border-radius:28px;padding:12px"></div>
+    <div class="texto" id="c10marca" style="font-size:60px;left:0;right:0;text-align:center;top:0"></div>
+    <div class="texto" id="c10frase" style="font-size:44px;left:0;right:0;text-align:center;top:0"></div>
+    <img id="c10sagui" src="../saida/sagui.png" style="position:absolute;width:250px;height:250px;left:50%;top:50%">
+    <div class="cta" id="cta">Entrar agora</div>
+  </div>
+
+  <div id="listra"></div>
+  <div id="vazamento"></div>
+  <div id="flash"></div>
+  <div id="vinheta"></div>
+</div>
+
+<script>
+/* ===================== utilidades ===================== */
+const $ = (id) => document.getElementById(id);
+const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const seg = (t, a, b) => cl((t - a) / (b - a));
+const mix = (a, b, p) => a + (b - a) * p;
+const E = {
+  lin: (p) => p,
+  outExpo: (p) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p)),
+  inExpo: (p) => (p <= 0 ? 0 : Math.pow(2, 10 * p - 10)),
+  inOutExpo: (p) => p <= 0 ? 0 : p >= 1 ? 1 : p < .5 ? Math.pow(2, 20 * p - 10) / 2 : (2 - Math.pow(2, -20 * p + 10)) / 2,
+  outCubic: (p) => 1 - Math.pow(1 - p, 3),
+  inOutCubic: (p) => (p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2),
+  outBack: (p) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); },
+  outQuint: (p) => 1 - Math.pow(1 - p, 5),
+};
+/** Interpola uma lista de quadros-chave [t, {props}, easing?]. */
+function kf(t, lista) {
+  if (t <= lista[0][0]) return { ...lista[0][1] };
+  for (let i = 0; i < lista.length - 1; i++) {
+    const [ta, a] = lista[i]; const [tb, b, ez] = lista[i + 1];
+    if (t <= tb) {
+      const p = (ez || E.inOutCubic)(seg(t, ta, tb));
+      const o = {}; for (const k in a) o[k] = mix(a[k], b[k] ?? a[k], p); return o;
+    }
+  }
+  return { ...lista[lista.length - 1][1] };
+}
+
+const MOON = `<svg viewBox="0 0 120 120" fill="none" style="width:100%;height:100%"><defs>
+<filter id="nb" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+<linearGradient id="mg" x1="36" y1="26" x2="84" y2="98" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FDE047"/><stop offset="55%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#D97706"/></linearGradient>
+<linearGradient id="sg" x1="77" y1="42" x2="91" y2="56" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FEF08A"/><stop offset="100%" stop-color="#F59E0B"/></linearGradient></defs>
+<circle cx="60" cy="60" r="50" fill="#F59E0B" fill-opacity="0.15" filter="url(#nb)"/>
+<path d="M72 26C52.1 26 36 42.1 36 62C36 81.9 52.1 98 72 98C76.2 98 80.2 97.2 83.8 95.8C65.5 93.2 51.5 77.4 51.5 58.2C51.5 40.8 63.8 26.2 80 26.2C77.4 26.1 74.7 26 72 26Z" fill="url(#mg)"/>
+<path d="M84 42L86 47L91 49L86 51L84 56L82 51L77 49L82 47L84 42Z" fill="url(#sg)"/>
+<circle cx="92" cy="34" r="2" fill="#FEF08A"/><circle cx="42" cy="38" r="1.5" fill="#FEF08A" opacity="0.8"/></svg>`;
+/* IDs únicos por instância: com IDs repetidos o url(#...) do segundo logo aponta para o
+   <defs> do primeiro, que fica escondido, e a lua some (o mesmo bug do MoonLogo). */
+$('c0logo').innerHTML = MOON.replace(/\b(nb|mg|sg)\b/g, '$1a'); $('c10logo').innerHTML = MOON.replace(/\b(nb|mg|sg)\b/g, '$1b');
+
+/* Texto palavra a palavra. Marcação: *palavra* = âmbar, _palavra_ = céu, ~x~ verde, ^x^ violeta. */
+function montarTexto(el, txt) {
+  el.innerHTML = '';
+  const linhas = txt.split('\n');
+  linhas.forEach((linha, li) => {
+    linha.split(' ').forEach((w, wi, arr) => {
+      const s = document.createElement('span'); s.className = 'p';
+      let cls = '';
+      if (/^\*.*\*[.,!?]?$/.test(w)) { cls = 'ambar'; w = w.replace(/\*/g, ''); }
+      else if (/^_.*_[.,!?]?$/.test(w)) { cls = 'ceu'; w = w.replace(/_/g, ''); }
+      else if (/^~.*~[.,!?]?$/.test(w)) { cls = 'verde'; w = w.replace(/~/g, ''); }
+      else if (/^\^.*\^[.,!?]?$/.test(w)) { cls = 'violeta'; w = w.replace(/\^/g, ''); }
+      if (cls) s.classList.add(cls);
+      s.textContent = w + (wi < arr.length - 1 ? ' ' : '');
+      el.appendChild(s);
+    });
+    if (li < linhas.length - 1) el.appendChild(document.createElement('br'));
+  });
+  return [...el.querySelectorAll('.p')];
+}
+/** Entrada de palavras: sobe, desfoca e escala com atraso entre elas; saída rápida. */
+function animarTexto(pal, t, entra, sai, passo = 0.055, dur = 0.38) {
+  pal.forEach((s, i) => {
+    const p = E.outExpo(seg(t, entra + i * passo, entra + i * passo + dur));
+    const q = E.inExpo(seg(t, sai, sai + 0.2));
+    const y = (1 - p) * 60 - q * 30;
+    const sc = mix(1.25, 1, p) * (1 + q * .15);
+    s.style.opacity = (p * (1 - q)).toFixed(3);
+    s.style.transform = `translateY(${y}px) scale(${sc})`;
+    s.style.filter = `blur(${((1 - p) * 10 + q * 8).toFixed(2)}px)`;
+  });
+}
+function letras(el, txt) {
+  el.innerHTML = ''; return [...txt].map((c) => { const s = document.createElement('span'); s.className = 'p'; s.textContent = c; el.appendChild(s); return s; });
+}
+
+/* ===================== placas (janelas da interface) ===================== */
+const PW = 960, PH = 540;
+function criarPlaca(id, largura = PW, altura = PH, barra = true) {
+  const el = $(id);
+  el.innerHTML = `<div class="janela" style="width:${largura}px">${barra ? '<div class="barra"><i></i><i></i><i></i></div>' : ''}<div class="vista" style="width:${largura}px;height:${altura}px"><img></div><div class="reflexo"></div></div>`;
+  el._img = el.querySelector('img'); el._ref = el.querySelector('.reflexo'); el._w = largura; el._h = altura + (barra ? 30 : 0); el._vh = altura;
+  el._prev = null;
+  return el;
+}
+/** Câmera dentro da janela: s = zoom sobre o enquadramento cheio, (fx, fy) = ponto da tela original (1280x720) no centro. */
+function camera(el, s, fx, fy) {
+  const k = (el._w / 1280) * s;
+  let tx = el._w / 2 - fx * k, ty = el._vh / 2 - fy * k;
+  tx = Math.min(0, Math.max(el._w - 1280 * k, tx));
+  ty = Math.min(0, Math.max(el._vh - 720 * k, ty));
+  el._img.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+}
+/** Posição 3D da janela + borrão de movimento proporcional à velocidade. */
+function posicionar(el, o, vel = 0) {
+  el.style.transform = `translate(-50%, -50%) translate3d(${o.x || 0}px, ${o.y || 0}px, ${o.z || 0}px) rotateX(${o.rx || 0}deg) rotateY(${o.ry || 0}deg) rotateZ(${o.rz || 0}deg) scale(${o.s ?? 1})`;
+  el.style.opacity = o.o ?? 1;
+  const b = Math.min(16, vel);
+  el.style.filter = b > 0.4 ? `blur(${b.toFixed(1)}px)` : 'none';
+}
+function velocidade(lista, t, chave = 'x') {
+  const a = kf(t, lista), b = kf(t - 1 / 30, lista);
+  let v = 0; for (const k of ['x', 'y']) v += Math.abs((a[k] || 0) - (b[k] || 0));
+  v += Math.abs(((a.s ?? 1) - (b.s ?? 1))) * 600;
+  return v * 0.12;
+}
+function reflexo(el, p) { el._ref.style.backgroundPosition = `${mix(140, -60, p)}% 0`; el._ref.style.opacity = p > 0 && p < 1 ? 1 : 0; }
+
+/* Quadros gravados ao vivo: tempo da gravação -> arquivo. */
+const QUADROS = {};
+async function carregarQuadros(nome) {
+  QUADROS[nome] = await (await fetch(`../saida/${nome}/quadros.json`)).json();
+}
+function quadroEm(nome, ts) {
+  const q = QUADROS[nome]; let melhor = q[0];
+  for (const f of q) { if (f.t <= ts) melhor = f; else break; }
+  return `../saida/${nome}/${String(melhor.i).padStart(4, '0')}.jpg`;
+}
+const espera = [];
+function usar(el, url) {
+  if (el._url === url) return;
+  el._url = url; el._img.src = url; espera.push(el._img.decode().catch(() => {}));
+}
+
+/* ===================== bokeh e fundo ===================== */
+const ctx = $('bokeh').getContext('2d');
+let semente = 7; const rnd = () => ((semente = (semente * 16807) % 2147483647) / 2147483647);
+const PART = Array.from({ length: 46 }, () => ({ x: rnd() * 1280, y: rnd() * 720, r: 2 + rnd() * 16, z: .3 + rnd() * 1.4, c: rnd() < .45 ? '251,191,36' : rnd() < .7 ? '127,176,255' : '255,255,255', a: .08 + rnd() * .3, f: rnd() * 6.28 }));
+function fundo(t, energia) {
+  ctx.clearRect(0, 0, 1280, 720);
+  for (const p of PART) {
+    const x = ((p.x - t * 40 * p.z) % 1400 + 1400) % 1400 - 60;
+    const y = p.y + Math.sin(t * .8 + p.f) * 14 * p.z;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, p.r * 2.2);
+    const a = p.a * energia * (0.75 + .25 * Math.sin(t * 2 + p.f));
+    g.addColorStop(0, `rgba(${p.c},${a})`); g.addColorStop(1, `rgba(${p.c},0)`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, p.r * 2.2, 0, 6.29); ctx.fill();
+  }
+  $('bf1').style.transform = `translate(${mix(-180, 900, (Math.sin(t * .35) + 1) / 2)}px, ${mix(-260, 120, (Math.cos(t * .5) + 1) / 2)}px)`;
+  $('bf1').style.opacity = .55 * energia;
+  $('bf2').style.transform = `translate(${mix(900, -100, (Math.sin(t * .42 + 1) + 1) / 2)}px, ${mix(300, 40, (Math.cos(t * .37) + 1) / 2)}px)`;
+  $('bf2').style.opacity = .4 * energia;
+  $('grade').style.transform = `perspective(900px) rotateX(58deg) translateY(${(t * 60) % 80}px) scale(1.4)`;
+  $('grade').style.top = '260px';
+}
+
+/* ===================== linha do tempo ===================== */
+const CENAS = [
+  ['c0', 0.0, 1.95], ['c1', 1.85, 5.55], ['c2', 5.45, 7.55], ['c3', 7.45, 10.05], ['c4', 9.95, 12.45],
+  ['c5', 12.35, 15.0], ['c6', 14.9, 17.3], ['c7', 17.2, 19.75], ['c8', 19.65, 21.75], ['c9', 21.65, 23.35], ['c10', 23.25, 26.0],
+];
+const DURACAO = 26.0;
+
+const marca0 = letras($('c0marca'), 'Midnight Mentor');
+const frase0 = montarTexto($('c0frase'), 'Seu ENEM em *modo* *missão.*');
+const T1 = montarTexto($('t1'), 'Seu plano do dia vira *floresta.*');
+const T2 = montarTexto($('t2'), 'Cada árvore é uma *missão.*');
+const T3 = montarTexto($('t3'), 'Travou? O _Mentor_ _explica._');
+const T4 = montarTexto($('t4'), 'Errou ou acertou, ~entende~ ~o~ ~porquê.~');
+const T5 = montarTexto($('t5'), 'Nota nas ^5^ ^competências.^');
+const T6 = montarTexto($('t6'), 'Celular longe. Foco vira *moeda.*');
+const T8 = montarTexto($('t8'), 'No computador\ne no *celular.*');
+const T9 = montarTexto($('t9'), 'Para alunos, *famílias* e *escolas.*');
+const marca10 = montarTexto($('c10marca'), 'Midnight Mentor');
+const frase10 = montarTexto($('c10frase'), 'Bora *estudar?*');
+
+['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].forEach((id) => criarPlaca(id));
+criarPlaca('p5b', 760, 427); criarPlaca('p6b', 760, 427); criarPlaca('p8', 900, 506);
+
+/* Mosaico do 7: seis telas reais num mural 3D. */
+const MURAL = [
+  ['tela-ranking', 590, 520, 'RANKING'], ['tela-comunidade', 620, 300, 'LIGAS'], ['tela-store', 590, 520, 'LOJA'],
+  ['tela-calendario', 560, 260, 'REVISÕES'], ['tela-sala', 650, 300, 'SALA DE FOCO'], ['tela-dashboard', 640, 300, 'CENTRAL'],
+];
+const muralEls = MURAL.map(([src, fx, fy], i) => {
+  const d = document.createElement('div'); d.className = 'placa'; d.id = 'm' + i; $('mural').appendChild(d);
+  criarPlaca(d.id, 560, 315); d._img.src = `../saida/${src}.png`; camera(d, 1.45, fx, fy); return d;
+});
+const PALAVRAS7 = ['Ligas.', 'Ranking.', 'Loja do sagui.', 'Revisões.'];
+const T7 = PALAVRAS7.map((w) => w);
+
+function mostrar(t) {
+  for (const [id, a, b] of CENAS) $(id).style.display = t >= a && t < b ? 'block' : 'none';
+}
+function selo(el, t, a, b) {
+  const p = E.outBack(seg(t, a, a + 0.35)); const q = E.inExpo(seg(t, b - 0.18, b));
+  el.style.transform = `scale(${p * (1 - q * .3)}) translateY(${q * -10}px)`; el.style.opacity = Math.min(1, p) * (1 - q); el.style.transformOrigin = '0 50%';
+}
+
+async function render(t) {
+  espera.length = 0;
+  mostrar(t);
+  let energia = 1;
+  const flash = [], vaz = [];
+
+  /* ---------- 0: abertura ---------- */
+  if (t < 1.95) {
+    const lt = t;
+    energia = mix(.3, 1.3, seg(lt, 0, .6));
+    const pl = E.outBack(seg(lt, 0.05, 0.5));
+    const sai = E.inExpo(seg(lt, 1.55, 1.95));
+    $('c0logo').style.transform = `translate(-50%, -50%) rotate(${mix(-25, 0, E.outExpo(seg(lt, .05, .6)))}deg) scale(${pl * (1 + sai * 2.5)})`;
+    $('c0logo').style.left = '640px'; $('c0logo').style.top = `${mix(300, 270, E.outCubic(seg(lt, .4, .9)))}px`;
+    $('c0logo').style.opacity = 1 - sai;
+    marca0.forEach((s, i) => {
+      const p = E.outExpo(seg(lt, .32 + i * .022, .32 + i * .022 + .4));
+      s.style.opacity = p * (1 - sai); s.style.transform = `translateY(${(1 - p) * 50}px) rotateX(${(1 - p) * -70}deg) scale(${1 + sai * .6})`;
+      s.style.filter = `blur(${(1 - p) * 8 + sai * 10}px)`;
+    });
+    animarTexto(frase0, lt, .78, 1.6, .06, .32);
+    const lst = seg(lt, .22, .62);
+    $('listra').style.opacity = Math.sin(lst * Math.PI) * 1; $('listra').style.top = '300px';
+    $('listra').style.transform = `translateX(${mix(-30, 30, lst)}%) scaleY(${1 + Math.sin(lst * Math.PI)})`;
+    vaz.push(Math.sin(seg(lt, .1, .7) * Math.PI) * .55);
+    flash.push(Math.max(0, 1 - Math.abs(lt - 1.9) / .12) * .9);
+  } else $('listra').style.opacity = 0;
+
+  /* ---------- 1: floresta (ao vivo) ---------- */
+  if (t >= 1.85 && t < 5.55) {
+    const lt = t - 1.85, P = $('p1');
+    const K = [[0, { x: 120, y: -74, z: 300, ry: -22, rx: 8, s: 1.25 }], [0.55, { x: 60, y: -78, z: 0, ry: -10, rx: 5, s: 1 }, E.outExpo], [3.7, { x: -20, y: -84, z: 60, ry: 6, rx: 3, s: 1.02 }, E.lin]];
+    const sai = E.inExpo(seg(lt, 3.45, 3.7));
+    const o = kf(lt, K); o.x -= sai * 1500;
+    posicionar(P, o, velocidade(K, lt) + sai * 18);
+    usar(P, quadroEm('floresta', 0.25 + lt * 1.08));
+    const c = kf(lt, [[0, { s: 1.55, x: 600, y: 520 }], [1.7, { s: 1.4, x: 610, y: 500 }], [2.6, { s: 1.12, x: 640, y: 380 }], [3.7, { s: 1.15, x: 640, y: 330 }]]);
+    camera(P, c.s, c.x, c.y);
+    reflexo(P, seg(lt, .1, .9));
+    selo($('s1'), lt, .25, 3.6); animarTexto(T1, lt, .35, 3.45);
+    flash.push(Math.max(0, 1 - Math.abs(lt - 2.75) / .1) * .35);
+  }
+
+  /* ---------- 2: missão (ao vivo) ---------- */
+  if (t >= 5.45 && t < 7.55) {
+    const lt = t - 5.45, P = $('p2');
+    const K = [[0, { x: 1500, y: -78, z: 0, ry: -8, rx: 4, s: 1 }], [0.32, { x: 40, y: -78, ry: -14, rx: 6, s: 1 }, E.outExpo], [2.1, { x: -40, y: -78, ry: -4, rx: 3, s: 1.04 }, E.lin]];
+    const sai = E.inExpo(seg(lt, 1.85, 2.1));
+    const o = kf(lt, K); o.x -= sai * 1500;
+    posicionar(P, o, velocidade(K, lt) + sai * 18);
+    if (lt < 0.55) usar(P, '../saida/missao-pergunta.png'); else usar(P, quadroEm('missao-resposta', 0.3 + (lt - 0.55) * 1.3));
+    const c = kf(lt, [[0, { s: 1.5, x: 640, y: 470 }], [1.0, { s: 1.75, x: 640, y: 520 }], [2.1, { s: 1.9, x: 640, y: 540 }]]);
+    camera(P, c.s, c.x, c.y);
+    selo($('s2'), lt, .15, 2.0); animarTexto(T2, lt, .22, 1.85);
+    vaz.push(Math.max(0, 1 - Math.abs(lt - 0.95) / .3) * .5);
+  }
+
+  /* ---------- 3: Mentor (ao vivo) ---------- */
+  if (t >= 7.45 && t < 10.05) {
+    const lt = t - 7.45, P = $('p3');
+    const K = [[0, { x: 1500, y: -78, ry: 10, rx: 4, s: 1 }], [0.32, { x: -30, y: -78, ry: 12, rx: 5, s: 1 }, E.outExpo], [2.6, { x: 30, y: -78, ry: 3, rx: 3, s: 1.03 }, E.lin]];
+    const sai = E.inExpo(seg(lt, 2.35, 2.6));
+    const o = kf(lt, K); o.x -= sai * 1500;
+    posicionar(P, o, velocidade(K, lt) + sai * 18);
+    usar(P, quadroEm('chat', 0.35 + lt * 1.7));
+    const c = kf(lt, [[0, { s: 1.7, x: 560, y: 560 }], [1.25, { s: 1.6, x: 560, y: 545 }], [1.75, { s: 1.22, x: 600, y: 300 }, E.outExpo], [2.6, { s: 1.3, x: 590, y: 280 }]]);
+    camera(P, c.s, c.x, c.y);
+    selo($('s3'), lt, .15, 2.5); animarTexto(T3, lt, .22, 2.35);
+  }
+
+  /* ---------- 4: quiz ---------- */
+  if (t >= 9.95 && t < 12.45) {
+    const lt = t - 9.95, P = $('p4');
+    const K = [[0, { x: 1500, y: -78, ry: -10, rx: 4, s: 1 }], [0.32, { x: 40, y: -78, ry: -12, rx: 6, s: 1 }, E.outExpo], [2.5, { x: -30, y: -78, ry: -3, rx: 3, s: 1.03 }, E.lin]];
+    const sai = E.inExpo(seg(lt, 2.25, 2.5));
+    const o = kf(lt, K); o.x -= sai * 1500;
+    posicionar(P, o, velocidade(K, lt) + sai * 18);
+    if (lt < 0.5) usar(P, '../saida/quiz-pergunta.png');
+    else if (lt < 1.45) usar(P, quadroEm('quiz', 0.35 + (lt - 0.5) * 1.3));
+    else usar(P, '../saida/quiz-feedback.png');
+    const c = kf(lt, [[0, { s: 1.45, x: 640, y: 200 }], [0.6, { s: 1.4, x: 640, y: 260 }], [1.4, { s: 1.3, x: 620, y: 360 }], [1.75, { s: 1.75, x: 610, y: 480 }, E.outExpo], [2.5, { s: 1.85, x: 610, y: 485 }]]);
+    camera(P, c.s, c.x, c.y);
+    selo($('s4'), lt, .15, 2.4); animarTexto(T4, lt, .22, 2.25, .05);
+    flash.push(Math.max(0, 1 - Math.abs(lt - 1.45) / .08) * .5);
+  }
+
+  /* ---------- 5: redação ---------- */
+  if (t >= 12.35 && t < 15.0) {
+    const lt = t - 12.35, P = $('p5'), B = $('p5b');
+    const K = [[0, { x: 1500, y: -78, ry: 12, rx: 4, s: 1 }], [0.32, { x: -30, y: -78, ry: 14, rx: 6, s: 1 }, E.outExpo], [2.65, { x: 20, y: -78, ry: 4, rx: 3, s: 1.03 }, E.lin]];
+    const sai = E.inExpo(seg(lt, 2.4, 2.65));
+    const o = kf(lt, K); o.x -= sai * 1500;
+    posicionar(P, o, velocidade(K, lt) + sai * 18);
+    if (lt < 1.0) usar(P, '../saida/redacao-texto.png'); else usar(P, '../saida/redacao-nota2.png');
+    const c = lt < 1.0
+      ? kf(lt, [[0, { s: 1.5, x: 600, y: 330 }], [1.0, { s: 1.35, x: 620, y: 420 }]])
+      : kf(lt, [[1.0, { s: 1.3, x: 600, y: 560 }], [1.3, { s: 2.1, x: 600, y: 600 }, E.outExpo], [2.65, { s: 2.3, x: 600, y: 610 }]]);
+    camera(P, c.s, c.x, c.y);
+    flash.push(Math.max(0, 1 - Math.abs(lt - 1.0) / .09) * .7);
+    // Level up real do app, por cima, no fim
+    const lu = E.outBack(seg(lt, 1.75, 2.1));
+    const KB = { x: 170, y: -90, z: 120, ry: -16, rx: 4, s: 0.2 + 0.8 * lu, o: Math.min(1, lu * 1.3) * (1 - sai) };
+    usar(B, '../saida/redacao-levelup.png'); camera(B, 2.1, 640, 370);
+    posicionar(B, KB, 0); B.style.display = lt > 1.75 ? 'block' : 'none';
+    selo($('s5'), lt, .15, 2.55); animarTexto(T5, lt, .22, 2.4);
+  }
+
+  /* ---------- 6: foco + escudo ---------- */
+  if (t >= 14.9 && t < 17.3) {
+    const lt = t - 14.9, P = $('p6'), B = $('p6b');
+    const K = [[0, { x: 1500, y: -78, ry: -12, rx: 4, s: 1 }], [0.32, { x: -60, y: -78, ry: -12, rx: 6, s: 1 }, E.outExpo], [2.4, { x: -120, y: -74, ry: -4, rx: 3, s: .98 }, E.lin]];
+    const sai = E.inExpo(seg(lt, 2.15, 2.4));
+    const o = kf(lt, K); o.x -= sai * 1500;
+    posicionar(P, o, velocidade(K, lt) + sai * 18);
+    usar(P, quadroEm('foco', 0.25 + lt * 1.6));
+    const c = kf(lt, [[0, { s: 1.9, x: 590, y: 300 }], [2.4, { s: 1.6, x: 560, y: 330 }]]);
+    camera(P, c.s, c.x, c.y);
+    const eb = E.outExpo(seg(lt, 1.05, 1.45));
+    const KB = { x: mix(900, 170, eb), y: mix(40, -20, eb), z: 60, ry: -18, rx: 4, s: 1, o: 1 };
+    KB.x -= sai * 1600;
+    usar(B, '../saida/tela-escudo.png'); camera(B, 1.6, 510, 230);
+    posicionar(B, KB, (1 - eb) * (lt > 1.05 ? 14 : 0) + sai * 18); B.style.display = lt > 1.05 ? 'block' : 'none';
+    selo($('s6'), lt, .15, 2.3); animarTexto(T6, lt, .22, 2.15);
+  }
+
+  /* ---------- 7: mosaico ---------- */
+  if (t >= 17.2 && t < 19.75) {
+    const lt = t - 17.2;
+    const cam = kf(lt, [[0, { z: -900, rx: 22, ry: -28, x: 300 }], [0.6, { z: -260, rx: 16, ry: -18, x: 80 }, E.outExpo], [2.55, { z: 120, rx: 10, ry: 12, x: -220 }, E.lin]]);
+    $('mural').style.transform = `translate3d(${cam.x}px, 0, ${cam.z}px) rotateX(${cam.rx}deg) rotateY(${cam.ry}deg)`;
+    muralEls.forEach((el, i) => {
+      const col = i % 3, lin = Math.floor(i / 3);
+      const ap = E.outBack(seg(lt, i * .05, i * .05 + .45));
+      const kk = Math.min(3, Math.floor(lt / 0.55));
+      const destaque = [1, 0, 2, 3][kk] === i ? E.outExpo(seg(lt - kk * 0.55, 0, .2)) : 0;
+      posicionar(el, { x: (col - 1) * 610, y: (lin - .5) * 360 + (col === 1 ? 40 : 0), z: mix(-500, 0, ap) + destaque * 140, s: 1, o: Math.min(1, ap) * (0.5 + 0.5 * destaque) });
+    });
+    const k = Math.min(3, Math.floor(lt / 0.55)); const lk = lt - k * 0.55;
+    if ($('t7')._k !== k) { $('t7')._k = k; $('t7')._pal = montarTexto($('t7'), PALAVRAS7[k]); }
+    const pal = $('t7')._pal;
+    pal.forEach((s) => {
+      const p = E.outExpo(seg(lk, 0.0, .22)); const q = k < 3 ? E.inExpo(seg(lk, .42, .55)) : E.inExpo(seg(lt, 2.35, 2.55));
+      s.style.opacity = p * (1 - q); s.style.transform = `scale(${mix(1.6, 1, p) * (1 - q * .2)})`; s.style.filter = `blur(${(1 - p) * 12 + q * 10}px)`;
+    });
+    $('t7').style.color = ['#FFFFFF', '#FBBF24', '#FFFFFF', '#7FB0FF'][k];
+    flash.push(Math.max(0, 1 - Math.abs(lt - 0.02) / .08) * .5);
+    energia = 1.2;
+  }
+
+  /* ---------- 8: celular ---------- */
+  if (t >= 19.65 && t < 21.75) {
+    const lt = t - 19.65, P = $('p8');
+    const ent = E.outExpo(seg(lt, 0, .45)); const sai = E.inExpo(seg(lt, 1.85, 2.1));
+    usar(P, '../saida/tela-dashboard.png'); camera(P, 1.12, 640, 330);
+    posicionar(P, { x: mix(900, 300, ent) - sai * 1400, y: -10, z: -120, ry: mix(-30, -22, seg(lt, 0, 2.1)), rx: 6, s: 1 }, (1 - ent) * 14 + sai * 18);
+    const ce = E.outBack(seg(lt, .18, .6));
+    const cel = $('cel');
+    cel.style.transform = `translate(-50%, -50%) translate3d(${mix(700, 400, ce) - sai * 1500}px, ${mix(80, 6, ce)}px, 0px) scale(.92) rotateY(${mix(-25, -12, seg(lt, 0, 2.1))}deg) rotateX(4deg) rotateZ(${mix(10, 2, ce)}deg)`;
+    $('celimg').style.transform = `translateY(${mix(0, -300, E.inOutCubic(seg(lt, .7, 1.9)))}px)`;
+    animarTexto(T8, lt, .25, 1.85);
+  }
+
+  /* ---------- 9: papéis ---------- */
+  if (t >= 21.65 && t < 23.35) {
+    const lt = t - 21.65;
+    const sai = E.inExpo(seg(lt, 1.5, 1.7));
+    ['pp0', 'pp1', 'pp2', 'pp3'].forEach((id, i) => {
+      const p = E.outBack(seg(lt, .12 + i * .08, .5 + i * .08));
+      const x = (i - 1.5) * 290, y = 70 + (i % 2 ? 18 : -18);
+      $(id).style.transform = `translate(-50%, -50%) translate3d(${x}px, ${mix(260, y, p) - sai * 40}px, 0) rotateZ(${mix(i % 2 ? 14 : -14, i % 2 ? 2 : -2, p)}deg) scale(${p * (1 - sai * .3)})`;
+      $(id).style.opacity = Math.min(1, p) * (1 - sai);
+    });
+    animarTexto(T9, lt, .05, 1.5, .05);
+    vaz.push(Math.sin(seg(lt, 0, 1.6) * Math.PI) * .25);
+  }
+
+  /* ---------- 10: final ---------- */
+  if (t >= 23.25) {
+    const lt = t - 23.25;
+    energia = 1.3;
+    const lg = E.outBack(seg(lt, 0, .4));
+    $('c10logo').style.left = '640px'; $('c10logo').style.top = '120px';
+    $('c10logo').style.transform = `translate(-50%, -50%) scale(${lg}) rotate(${mix(-20, 0, lg)}deg)`;
+    $('c10marca').style.top = '178px';
+    animarTexto(marca10, lt, .1, 99, .06);
+    $('c10frase').style.top = '262px';
+    animarTexto(frase10, lt, .35, 99, .08);
+    const sg = E.outBack(seg(lt, .45, .95));
+    $('c10sagui').style.transform = `translate(-50%, -50%) translate(${-245}px, ${mix(420, 165, sg)}px) rotate(${mix(-18, -4, sg) + Math.sin(lt * 4) * 2}deg)`;
+    const ct = E.outBack(seg(lt, .7, 1.05)); const pulso = 1 + Math.max(0, Math.sin((lt - 1.3) * 5)) * .04 * (lt > 1.3 ? 1 : 0);
+    $('cta').style.transform = `translate(-50%, -50%) translate(0, 190px) scale(${ct * pulso})`;
+    $('cta').style.opacity = Math.min(1, ct);
+    const lst = seg(lt, .05, .5);
+    $('listra').style.opacity = Math.sin(lst * Math.PI); $('listra').style.top = '120px';
+    $('listra').style.transform = `translateX(${mix(-30, 30, lst)}%) scaleY(${1 + Math.sin(lst * Math.PI)})`;
+    flash.push(Math.max(0, 1 - Math.abs(lt - 0.0) / .1) * .6);
+    vaz.push(.18 + Math.sin(seg(lt, 0, .8) * Math.PI) * .3);
+  }
+
+  fundo(t, energia);
+  $('flash').style.opacity = Math.max(0, ...flash, 0);
+  $('vazamento').style.opacity = Math.max(0, ...vaz, 0);
+  await Promise.all(espera);
+}
+window.render = render;
+window.DURACAO = DURACAO;
+window.pronto = (async () => {
+  await Promise.all(['floresta', 'missao-resposta', 'chat', 'quiz', 'foco'].map(carregarQuadros));
+  await document.fonts.ready;
+  await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
+  return true;
+})();
+</script>
+</body>
+</html>
