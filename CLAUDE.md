@@ -11,7 +11,7 @@ Monorepo (npm workspaces + Turborepo). Rode tudo da raiz:
 ```bash
 npm run dev      # app web na porta 5180 (já inclui o back-end /api)
 npm run build    # turbo: tsc -b && vite build do @mentor/web
-npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 1.017 testes
+npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 1.022 testes
 npm run lint     # oxlint (barra APIs de navegador em packages/*)
 npm run typecheck       # turbo: tsc em todos os workspaces
 npm run gen:types       # regera os tipos do banco a partir das migrations
@@ -301,6 +301,29 @@ compatível com esse padrão.
 
 Registre aqui toda alteração relevante: rota nova, schema novo, componente
 principal, regra de permissão. Mais recente no topo.
+
+### 2026-12-10 (2) — Questões com figura e as que estavam sem matéria
+- **Figuras no quiz.** As imagens das questões foram copiadas do enem.dev
+  para o Storage do Supabase (bucket público `questoes`,
+  `enem/<ano>/<numero>/...`): a CSP do web só aceita imagem de
+  `*.supabase.co`. 1.771 de 1.774 copiadas; as 7 questões cuja figura não
+  veio ficaram `em_revisao`. `partesDoTexto` (`@mentor/core/bancoDeQuestoes`)
+  separa texto e figura do markdown, e `paraQuestaoDoQuiz` **descarta a
+  questão** se alguma figura não for https de `*.supabase.co`. Alternativa
+  só com figura chega em `alternativasImagens`. `TextoComFiguras` no web e
+  no app; o repositório sorteia com `p_com_imagem: true`.
+- **Todas as rascunho publicadas.** As 501 de Natureza e Humanas foram
+  classificadas por leitura, uma a uma (a fonte errava a área em muitas:
+  havia Português e Matemática marcadas como Humanas). As 33 publicadas
+  cuja matéria não batia com a numeração da prova foram corrigidas, e as
+  63 de Espanhol foram publicadas. Ficou 1 em rascunho (`enem-2023-132`,
+  alternativas vazias). Total: 2.565 publicadas, 909 com figura.
+- **Sociologia e Espanhol** entraram em `MATERIAS_QUIZ`. O banco embutido
+  não tem questão delas, então a missão da árvore usa
+  `MATERIAS_DA_MISSAO` (só o que o banco embutido tem); sem isso, uma
+  árvore de Sociologia abriria um verdadeiro ou falso vazio (há teste).
+- Classificação feita sem revisão de professor: vale uma conferência.
+- 1.022 testes.
 
 ### 2026-12-10 — Banco de questões do ENEM no quiz
 - **Migration 034 — já rodada no Supabase de produção.** `questoes`

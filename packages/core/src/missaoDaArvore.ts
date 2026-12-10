@@ -1,6 +1,6 @@
 import type { QuizQuestion } from './types';
 import type { Especie } from './florestaDoDia';
-import { MATERIAS_QUIZ, questoesDoBancoLocal } from './sessaoQuiz';
+import { MATERIAS_DA_MISSAO, questoesDoBancoLocal } from './sessaoQuiz';
 
 /**
  * O que tem dentro de cada árvore: uma missão de quiz, e o formato da
@@ -129,7 +129,7 @@ export function montarMissao(tipo: TipoMissao, materia: string, sortear: () => n
   const quantidade = SOBRE_O_TIPO[tipo].quantidade;
   let fonte = questoesDoBancoLocal(materia, quantidade, new Set(), sortear);
   if (fonte.length < quantidade && tipo !== 'verdadeiroFalso') {
-    const outras = MATERIAS_QUIZ.filter((m) => m !== materia).flatMap((m) => questoesDoBancoLocal(m, 1, new Set(), sortear));
+    const outras = MATERIAS_DA_MISSAO.filter((m) => m !== materia).flatMap((m) => questoesDoBancoLocal(m, 1, new Set(), sortear));
     fonte = [...fonte, ...embaralhar(outras, sortear)].slice(0, quantidade);
   }
   if (tipo === 'escolha') return fonte.map((q) => escolha(q, sortear));
@@ -152,8 +152,8 @@ export function montarMissao(tipo: TipoMissao, materia: string, sortear: () => n
  * missão rende) e segue na ordem; sem histórico, vai pela lista do quiz.
  */
 export function materiaDaArvore(indice: number, acertoPorMateria: { materia: string; pct: number }[]): string {
-  const fracas = [...acertoPorMateria].sort((a, b) => a.pct - b.pct).map((m) => m.materia).filter((m) => MATERIAS_QUIZ.includes(m));
-  const ordem = [...fracas, ...MATERIAS_QUIZ.filter((m) => !fracas.includes(m) && m !== 'Redação')];
+  const fracas = [...acertoPorMateria].sort((a, b) => a.pct - b.pct).map((m) => m.materia).filter((m) => MATERIAS_DA_MISSAO.includes(m) && m !== 'Redação');
+  const ordem = [...fracas, ...MATERIAS_DA_MISSAO.filter((m) => !fracas.includes(m) && m !== 'Redação')];
   return ordem[indice % ordem.length];
 }
 

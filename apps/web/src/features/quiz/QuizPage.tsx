@@ -18,8 +18,10 @@ import {
 } from '@mentor/core/quizHistory';
 import { supabaseRepository } from '@mentor/api/SupabaseRepository';
 import { questoesRepository } from '@mentor/api/QuestoesRepository';
-import { SEM_GABARITO, aplicarCorrecao, faltamParaIa, montarRodada } from '@mentor/core/bancoDeQuestoes';
+import { SEM_GABARITO, aplicarCorrecao, faltamParaIa, imagemPermitida, montarRodada } from '@mentor/core/bancoDeQuestoes';
 import { MATERIAS_QUIZ, TOPICOS_POR_MATERIA } from '@mentor/core/sessaoQuiz';
+import { TextoComFiguras } from './TextoComFiguras';
+
 import { playCorrect, playError, playLevelUp } from '../../shared/lib/sfx';
 import { mascotStore } from '@mentor/state/mascotStore';
 import { XpMilestone } from '../../shared/ui/XpMilestone';
@@ -30,7 +32,7 @@ type Stage = 'select' | 'topics' | 'playing' | 'result';
 
 const MAT_ICONS: Record<string, string> = {
   Matemática: '', Português: '', Biologia: '', Física: '', Química: '',
-  História: '', Geografia: '', Filosofia: '', Inglês: '🇬🇧', Redação: '',
+  História: '', Geografia: '', Filosofia: '', Sociologia: '', Inglês: '🇬🇧', Espanhol: '🇪🇸', Redação: '',
 };
 
 /* Matérias e tópicos vivem no @mentor/core: o app nativo oferece os mesmos. */
@@ -52,6 +54,12 @@ function CronometroSimulado({ fimEm, texto }: { fimEm: number; texto: string }) 
       {texto || '--:--'}
     </span>
   );
+}
+
+/** Figura da alternativa, só se for do nosso armazenamento. */
+function figuraDaAlternativa(q: QuizQuestion, idx: number): string | null {
+  const url = q.alternativasImagens?.[idx];
+  return url && imagemPermitida(url) ? url : null;
 }
 
 function parseQuestions(text: string): QuizQuestion[] {
@@ -1191,7 +1199,7 @@ export function QuizPage() {
             como na prova, em letra de leitura e não de título. */}
         {question.textoBase && (
           <div className="mb-4 cartao p-4 md:p-5">
-            <p className="text-base text-slate-700 leading-relaxed whitespace-pre-wrap">{question.textoBase}</p>
+            <TextoComFiguras texto={question.textoBase} className="text-base text-slate-700 leading-relaxed whitespace-pre-wrap" />
           </div>
         )}
         <div className="mb-6 md:flex md:items-end md:gap-4">
@@ -1204,7 +1212,7 @@ export function QuizPage() {
           />
           <div className="md:relative md:flex-1 md:rounded-[22px] md:border-2 md:border-slate-200 md:bg-white md:px-6 md:py-5 md:shadow-lip">
             <span className="hidden md:block absolute -left-[9px] bottom-8 w-4 h-4 rotate-45 bg-white border-l-2 border-b-2 border-slate-200" aria-hidden="true" />
-            <p className="text-xl md:text-2xl text-tinta-900 font-extrabold leading-snug">{question.enunciado}</p>
+            <TextoComFiguras texto={question.enunciado} className="text-xl md:text-2xl text-tinta-900 font-extrabold leading-snug" />
           </div>
         </div>
 
@@ -1263,7 +1271,17 @@ export function QuizPage() {
                 <span className={`inline-flex items-center justify-center w-9 h-9 rounded-[10px] border-2 text-sm font-black shrink-0 ${letra}`}>
                   {String.fromCharCode(65 + idx)}
                 </span>
-                <span>{alt}</span>
+                <span className="min-w-0 flex flex-col gap-2">
+                  {figuraDaAlternativa(question, idx) && (
+                    <img
+                      src={figuraDaAlternativa(question, idx)!}
+                      alt={alt || `Figura da alternativa ${String.fromCharCode(65 + idx)}`}
+                      loading="lazy"
+                      className="block max-w-full h-auto max-h-56 rounded-lg bg-white"
+                    />
+                  )}
+                  {alt && <span>{alt}</span>}
+                </span>
               </m.button>
             );
           })}
@@ -1295,7 +1313,8 @@ export function QuizPage() {
             </div>
             {!acertouAgora && (
               <p className="text-base font-extrabold text-red-700">
-                Resposta correta: {String.fromCharCode(65 + question.correta)}) {question.alternativas[question.correta]}
+                Resposta correta: {String.fromCharCode(65 + question.correta)}
+                {question.alternativas[question.correta] ? `) ${question.alternativas[question.correta]}` : ''}
               </p>
             )}
             {showExplanation && question.explicacao && (

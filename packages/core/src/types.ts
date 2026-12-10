@@ -205,6 +205,12 @@ export interface QuizQuestion {
    * tela precisa chamar `responder_questao` para saber se acertou.
    */
   corrigidaNoServidor?: boolean;
+  /**
+   * Figura de cada alternativa (mesma ordem de `alternativas`), quando a
+   * alternativa é um gráfico ou desenho. A alternativa pode ter só figura:
+   * aí o texto dela é vazio.
+   */
+  alternativasImagens?: (string | null)[];
 }
 
 export interface QuizResult {

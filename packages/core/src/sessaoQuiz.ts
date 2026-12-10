@@ -9,7 +9,12 @@ import type { QuizQuestion } from './types';
 import { QUIZ_BANK } from './quizBank';
 import { hashEnunciado } from './quizHistory';
 
-export const MATERIAS_QUIZ = ['Matemática', 'Português', 'Biologia', 'Física', 'Química', 'História', 'Geografia', 'Filosofia', 'Inglês', 'Redação'];
+/*
+ * Sociologia e Espanhol entraram com o banco do ENEM: o banco embutido
+ * não tem questão delas, então sem rede quem completa é a IA. A missão
+ * da árvore usa MATERIAS_DA_MISSAO, que só lista o que o banco embutido tem.
+ */
+export const MATERIAS_QUIZ = ['Matemática', 'Português', 'Biologia', 'Física', 'Química', 'História', 'Geografia', 'Filosofia', 'Sociologia', 'Inglês', 'Espanhol', 'Redação'];
 
 export const TOPICOS_POR_MATERIA: Record<string, string[]> = {
   Matemática: ['Trigonometria', 'Funções', 'Geometria Plana', 'Geometria Espacial', 'Probabilidade', 'Estatística', 'Análise Combinatória', 'Matrizes', 'Logaritmos', 'Progressões'],
@@ -20,9 +25,14 @@ export const TOPICOS_POR_MATERIA: Record<string, string[]> = {
   História: ['Brasil Colônia', 'Brasil Império', 'Era Vargas', 'Ditadura Militar', 'Revolução Francesa', 'Guerras Mundiais', 'Grécia Antiga', 'Roma Antiga', 'Independência do Brasil', 'República Velha'],
   Geografia: ['Geopolítica', 'Climatologia', 'Geomorfologia', 'Urbanização', 'População', 'Cartografia', 'Meio Ambiente', 'Hidrografia', 'Agricultura', 'Globalização'],
   Filosofia: ['Filosofia Antiga', 'Filosofia Medieval', 'Racionalismo', 'Empirismo', 'Ética', 'Política', 'Filosofia Contemporânea', 'Lógica', 'Estética', 'Existencialismo'],
+  Sociologia: ['Cultura e Identidade', 'Movimentos Sociais', 'Trabalho', 'Desigualdade Social', 'Cidadania e Direitos', 'Meios de Comunicação', 'Instituições Sociais', 'Racismo e Diversidade', 'Violência', 'Estado e Poder'],
   Inglês: ['Interpretação Textual', 'Verbos Irregulares', 'Tempos Verbais', 'Conjunções', 'Preposições', 'Voz Passiva', 'Condicionais', 'Pronomes', 'Cognatos', 'Vocabulário ENEM'],
+  Espanhol: ['Interpretação Textual', 'Vocabulário ENEM', 'Gêneros Textuais', 'Falsos Cognatos', 'Tempos Verbais', 'Variação Linguística'],
   Redação: ['Estrutura Dissertativa', 'Repertório Sociocultural', 'Argumentação', 'Coesão Textual', 'Proposta de Intervenção', 'Introdução', 'Desenvolvimento', 'Conclusão', 'Temas ENEM', 'Citação'],
 };
+
+/** Matérias com questão no banco embutido: a missão da árvore sai dele, sem rede. */
+export const MATERIAS_DA_MISSAO = MATERIAS_QUIZ.filter((m) => QUIZ_BANK.some((q) => q.materia === m));
 
 /** 30 XP por acerto, como no web. */
 export const XP_POR_ACERTO = 30;

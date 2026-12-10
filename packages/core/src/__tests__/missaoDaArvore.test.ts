@@ -75,6 +75,22 @@ describe('matéria da árvore', () => {
     expect(materiaDaArvore(0, [])).toBe('Matemática');
     for (let i = 0; i < 20; i++) expect(materiaDaArvore(i, [])).not.toBe('Redação');
   });
+
+  // Sociologia e Espanhol estão no quiz (banco do ENEM), mas não no banco
+  // embutido: uma árvore delas abriria um verdadeiro ou falso vazio.
+  it('só escolhe matéria que tem questão no banco embutido', () => {
+    const hist = [
+      { materia: 'Sociologia', pct: 10 },
+      { materia: 'Espanhol', pct: 20 },
+      { materia: 'Física', pct: 40 },
+    ];
+    expect(materiaDaArvore(0, hist)).toBe('Física');
+    for (let i = 0; i < 30; i++) {
+      for (const tipo of ['escolha', 'verdadeiroFalso', 'umaOuOutra'] as const) {
+        expect(montarMissao(tipo, materiaDaArvore(i, hist)).length).toBeGreaterThan(0);
+      }
+    }
+  });
 });
 
 describe('rodada', () => {

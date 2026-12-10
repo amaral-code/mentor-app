@@ -6,6 +6,8 @@ import type { NivelQuiz } from '@mentor/core/aiService';
 import { MATERIAS_QUIZ, TOPICOS_POR_MATERIA, notaDoQuiz } from '@mentor/core/sessaoQuiz';
 import { useRodadaQuiz } from '../../../src/features/quiz/useRodadaQuiz';
 import { TextoRico } from '../../../src/features/mentor/TextoRico';
+import { FiguraDaQuestao, TextoComFiguras } from '../../../src/features/quiz/TextoComFiguras';
+import { semImagens } from '@mentor/core/bancoDeQuestoes';
 import { Barra, Selo } from '../../../src/ui/Basicos';
 import { Botao } from '../../../src/ui/Botao';
 import { Cartao } from '../../../src/ui/Cartao';
@@ -173,7 +175,7 @@ export default function Quiz() {
               <View key={q.id} style={estilos.linhaGabarito}>
                 <Ionicons name={certo ? 'checkmark-circle' : 'close-circle'} size={22} color={certo ? sinal.acerto : sinal.erro} />
                 <Texto style={{ flex: 1 }} numberOfLines={2}>
-                  {i + 1}. {q.enunciado}
+                  {i + 1}. {semImagens(q.enunciado)}
                 </Texto>
               </View>
             );
@@ -204,8 +206,8 @@ export default function Quiz() {
 
       <Cartao estilo={{ gap: 8 }}>
         {q.fonte ? <Selo texto={q.fonte} /> : null}
-        {q.textoBase ? <TextoRico texto={q.textoBase} /> : null}
-        <TextoRico texto={q.enunciado} />
+        {q.textoBase ? <TextoComFiguras texto={q.textoBase} /> : null}
+        <TextoComFiguras texto={q.enunciado} />
       </Cartao>
 
       <View style={{ gap: 10 }} accessibilityRole="radiogroup">
@@ -220,7 +222,7 @@ export default function Quiz() {
               aoTocar={respondida || r.corrigindo !== null ? undefined : () => r.responder(i)}
               destaque={borda}
               selecionado={marcada}
-              rotuloAcessivel={`Alternativa ${LETRAS[i]}: ${alt}${certa ? ', correta' : errada ? ', marcada, errada' : ''}`}
+              rotuloAcessivel={`Alternativa ${LETRAS[i]}: ${alt || 'figura'}${certa ? ', correta' : errada ? ', marcada, errada' : ''}`}
               estilo={[estilos.alternativa, certa ? { backgroundColor: sinal.acertoFundo } : errada ? { backgroundColor: sinal.erroFundo } : null]}
             >
               <View style={[estilos.letra, certa ? { backgroundColor: sinal.acerto } : errada ? { backgroundColor: sinal.erro } : null]}>
@@ -228,7 +230,12 @@ export default function Quiz() {
                   {LETRAS[i]}
                 </Texto>
               </View>
-              <Texto style={{ flex: 1 }}>{alt}</Texto>
+              <View style={{ flex: 1, gap: 6 }}>
+                {q.alternativasImagens?.[i] ? (
+                  <FiguraDaQuestao url={q.alternativasImagens[i]!} descricao={alt || `Figura da alternativa ${LETRAS[i]}`} alturaMaxima={200} />
+                ) : null}
+                {alt ? <Texto>{alt}</Texto> : null}
+              </View>
             </Cartao>
           );
         })}

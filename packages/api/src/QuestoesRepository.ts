@@ -34,6 +34,9 @@ export class QuestoesRepository {
         const { data, error } = await sb.rpc('sortear_questoes', {
           p_materia: materia,
           p_quantidade: quantidade,
+          // A tela desenha figura desde que elas foram para o Storage; a
+          // que ainda aponta para fora é descartada em paraQuestaoDoQuiz.
+          p_com_imagem: true,
           ...(topico ? { p_topico: topico } : {}),
         });
         if (error) {

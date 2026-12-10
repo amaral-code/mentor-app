@@ -3,9 +3,12 @@ import {
   SEM_GABARITO,
   aplicarCorrecao,
   faltamParaIa,
+  imagemPermitida,
   juntarPorTopico,
   montarRodada,
   paraQuestaoDoQuiz,
+  partesDoTexto,
+  semImagens,
   topicosParaConsulta,
   type LinhaQuestaoBanco,
 } from '../bancoDeQuestoes';
@@ -55,6 +58,44 @@ describe('paraQuestaoDoQuiz', () => {
     expect(r.textoBase).toBeUndefined();
     expect(r.topico).toBeUndefined();
     expect(r.dificuldade).toBe('media');
+  });
+});
+
+const FIG = 'https://abc.supabase.co/storage/v1/object/public/questoes/enem/2023/95/a.png';
+
+describe('figuras da questão', () => {
+  it('separa texto e figura na ordem', () => {
+    expect(partesDoTexto(`Observe o gráfico.\n![grafico](${FIG})\nDepois responda.`)).toEqual([
+      { tipo: 'texto', texto: 'Observe o gráfico.' },
+      { tipo: 'imagem', url: FIG, descricao: 'grafico' },
+      { tipo: 'texto', texto: 'Depois responda.' },
+    ]);
+    expect(partesDoTexto('')).toEqual([]);
+    expect(partesDoTexto(null)).toEqual([]);
+    expect(semImagens(`a ![](${FIG}) b`)).toBe('a\nb');
+  });
+
+  it('só aceita figura guardada no Supabase, por https', () => {
+    expect(imagemPermitida(FIG)).toBe(true);
+    expect(imagemPermitida('https://enem.dev/2023/questions/95/a.png')).toBe(false);
+    expect(imagemPermitida('http://abc.supabase.co/a.png')).toBe(false);
+    expect(imagemPermitida('https://supabase.co.evil.com/a.png')).toBe(false);
+    expect(imagemPermitida('javascript:alert(1)')).toBe(false);
+  });
+
+  it('alternativa só com figura entra, com a figura ao lado', () => {
+    const r = paraQuestaoDoQuiz(
+      linha({ alternativas: [{ texto: '', imagem: FIG }, { texto: 'b', imagem: null }], tem_imagem: true }),
+    )!;
+    expect(r.alternativas).toEqual(['', 'b']);
+    expect(r.alternativasImagens).toEqual([FIG, null]);
+    expect(paraQuestaoDoQuiz(linha())!.alternativasImagens).toBeUndefined();
+  });
+
+  it('pula a questão com figura fora do nosso armazenamento', () => {
+    expect(paraQuestaoDoQuiz(linha({ texto_base: '![](https://enem.dev/a.png)' }))).toBeNull();
+    expect(paraQuestaoDoQuiz(linha({ alternativas: [{ texto: '', imagem: 'https://enem.dev/a.png' }, { texto: 'b' }] }))).toBeNull();
+    expect(paraQuestaoDoQuiz(linha({ enunciado: `Veja ![](${FIG}) e responda.` }))).not.toBeNull();
   });
 });
 
