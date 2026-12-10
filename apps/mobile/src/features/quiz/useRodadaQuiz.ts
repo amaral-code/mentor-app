@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { useAppStore, persistir } from '@mentor/state/appStore';
 import { useBemEstarStore } from '@mentor/state/bemEstarStore';
 import { supabaseRepository } from '@mentor/api/SupabaseRepository';
+import { questoesRepository } from '@mentor/api/QuestoesRepository';
+import { SEM_GABARITO, aplicarCorrecao, faltamParaIa, montarRodada } from '@mentor/core/bancoDeQuestoes';
 import { aiAvailable, explicarErroComTutor, generateQuizStructured, type NivelQuiz } from '@mentor/core/aiService';
 import { filtrarIneditas } from '@mentor/core/quizHistory';
 import { alvosDeRevisao, notaDoQuiz, questoesDoBancoLocal, xpDoQuiz, type AlvoRevisao } from '@mentor/core/sessaoQuiz';
@@ -22,6 +24,8 @@ export function useRodadaQuiz() {
   const [questoes, setQuestoes] = useState<QuizQuestion[]>([]);
   const [indice, setIndice] = useState(0);
   const [escolhida, setEscolhida] = useState<number | null>(null);
+  /** Alternativa tocada numa questão do banco enquanto o servidor corrige. */
+  const [corrigindo, setCorrigindo] = useState<number | null>(null);
   const [respostas, setRespostas] = useState<Record<number, number>>({});
   const [gerando, setGerando] = useState(false);
   const [progresso, setProgresso] = useState('');
@@ -54,20 +58,29 @@ export function useRodadaQuiz() {
         /* offline: segue sem a camada antirrepetição do prompt */
       }
       const vistos = new Set(historico.map((h) => h.hash));
-      let lista: QuizQuestion[] = [];
-      if (aiAvailable(app.apiKey)) {
+      // Banco do ENEM primeiro (034); a IA só completa o que faltar.
+      let doBanco: QuizQuestion[] = [];
+      try {
+        doBanco = await questoesRepository.sortear(mat, qtd, tops);
+      } catch {
+        /* sem banco: a IA faz a rodada inteira, como antes da 034 */
+      }
+      const faltam = faltamParaIa(qtd, doBanco.length);
+      let daIa: QuizQuestion[] = [];
+      if (faltam > 0 && aiAvailable(app.apiKey)) {
         try {
           const tema = tops.length === 0 || tops.includes('Geral') ? 'Geral' : tops.join(', ');
-          const { questions } = await generateQuizStructured(mat, tema, app.apiKey, qtd, {
+          const { questions } = await generateQuizStructured(mat, tema, app.apiKey, faltam, {
             dificuldade: nivel,
             historico: historico.map((h) => h.preview),
             onProgresso: (prontas, total) => setProgresso(`${prontas} de ${total} questões prontas`),
           });
-          lista = filtrarIneditas(questions.slice(0, qtd), vistos);
+          daIa = filtrarIneditas(questions.slice(0, faltam), vistos);
         } catch (e) {
-          app.setToast(e instanceof Error ? e.message : 'A IA não gerou as questões.', 'error');
+          if (doBanco.length === 0) app.setToast(e instanceof Error ? e.message : 'A IA não gerou as questões.', 'error');
         }
       }
+      let lista = montarRodada(doBanco, daIa, qtd);
       if (lista.length === 0) {
         lista = questoesDoBancoLocal(mat, qtd, vistos);
         if (lista.length > 0) app.setToast('Sem IA agora: questões do banco do app.', 'info');
@@ -80,6 +93,7 @@ export function useRodadaQuiz() {
       setQuestoes(lista.map((q) => ({ ...q, materia: q.materia || mat })));
       setIndice(0);
       setEscolhida(null);
+      setCorrigindo(null);
       setRespostas({});
       setResultado(null);
       setTutor(null);
@@ -87,10 +101,14 @@ export function useRodadaQuiz() {
       finalizado.current = false;
       inicioQuestao.current = Date.now();
       setEtapa('jogando');
-      persistir(
-        supabaseRepository.saveQuestoesExibidas(mat, lista.map((q) => ({ topico: q.topico, enunciado: q.enunciado, dificuldade: q.dificuldade }))),
-        { mensagem: 'O histórico antirrepetição não foi salvo.' },
-      );
+      // Só as que não vieram do banco: as do banco ficam em respostas_questao.
+      const semBanco = lista.filter((q) => !q.corrigidaNoServidor);
+      if (semBanco.length > 0) {
+        persistir(
+          supabaseRepository.saveQuestoesExibidas(mat, semBanco.map((q) => ({ topico: q.topico, enunciado: q.enunciado, dificuldade: q.dificuldade }))),
+          { mensagem: 'O histórico antirrepetição não foi salvo.' },
+        );
+      }
     } finally {
       setGerando(false);
       setProgresso('');
@@ -98,14 +116,11 @@ export function useRodadaQuiz() {
   }, []);
 
   /** A resposta é registrada no toque, como no web: sem "confirmar". */
-  const responder = useCallback(
-    (idx: number) => {
-      if (escolhida !== null) return;
-      const q = questoes[indice];
-      if (!q) return;
+  const registrar = useCallback(
+    (idx: number, q: QuizQuestion, posicao: number) => {
       const acertou = idx === q.correta;
       setEscolhida(idx);
-      setRespostas((r) => ({ ...r, [indice]: idx }));
+      setRespostas((r) => ({ ...r, [posicao]: idx }));
       useBemEstarStore.getState().registrarResposta({
         questionId: q.id,
         materia: q.materia || materia,
@@ -117,7 +132,37 @@ export function useRodadaQuiz() {
       void vibrar(acertou ? 'acerto' : 'erro');
       anunciar(acertou ? 'Mandou bem! Resposta certa.' : `Quase lá. A certa é a ${String.fromCharCode(65 + q.correta)}.`);
     },
-    [escolhida, questoes, indice, materia],
+    [materia],
+  );
+
+  /**
+   * Questão do banco (034): o gabarito não está no aparelho, quem corrige
+   * é o servidor. Sem rede, a escolha não conta e o aluno toca de novo.
+   */
+  const responder = useCallback(
+    (idx: number) => {
+      if (escolhida !== null || corrigindo !== null) return;
+      const q = questoes[indice];
+      if (!q) return;
+      if (!q.corrigidaNoServidor || q.correta !== SEM_GABARITO) {
+        registrar(idx, q, indice);
+        return;
+      }
+      const posicao = indice;
+      setCorrigindo(idx);
+      questoesRepository
+        .responder(q.id, idx, (Date.now() - inicioQuestao.current) / 1000)
+        .then((c) => {
+          setQuestoes((qs) => aplicarCorrecao(qs, posicao, c));
+          setCorrigindo(null);
+          registrar(idx, { ...q, correta: c.correta }, posicao);
+        })
+        .catch(() => {
+          setCorrigindo(null);
+          useAppStore.getState().setToast('Não consegui corrigir agora. Toque de novo na alternativa.', 'error');
+        });
+    },
+    [escolhida, corrigindo, questoes, indice, registrar],
   );
 
   const pedirTutor = useCallback(async () => {
@@ -167,6 +212,7 @@ export function useRodadaQuiz() {
     if (indice + 1 < questoes.length) {
       setIndice((i) => i + 1);
       setEscolhida(null);
+      setCorrigindo(null);
       setTutor(null);
       inicioQuestao.current = Date.now();
     } else {
@@ -183,6 +229,7 @@ export function useRodadaQuiz() {
     indice,
     questao: questoes[indice] ?? null,
     escolhida,
+    corrigindo,
     respostas,
     acertos,
     gerando,

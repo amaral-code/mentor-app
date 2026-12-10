@@ -11,7 +11,7 @@ Monorepo (npm workspaces + Turborepo). Rode tudo da raiz:
 ```bash
 npm run dev      # app web na porta 5180 (já inclui o back-end /api)
 npm run build    # turbo: tsc -b && vite build do @mentor/web
-npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 998 testes
+npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 1.017 testes
 npm run lint     # oxlint (barra APIs de navegador em packages/*)
 npm run typecheck       # turbo: tsc em todos os workspaces
 npm run gen:types       # regera os tipos do banco a partir das migrations
@@ -301,6 +301,30 @@ compatível com esse padrão.
 
 Registre aqui toda alteração relevante: rota nova, schema novo, componente
 principal, regra de permissão. Mais recente no topo.
+
+### 2026-12-10 — Banco de questões do ENEM no quiz
+- **Migration 034 — já rodada no Supabase de produção.** `questoes`
+  (leitura só das `publicada`), `questoes_gabarito` (RLS sem policy e
+  sem grant: o cliente NUNCA lê o gabarito), `respostas_questao` (o
+  aluno lê só as dele; escrita só por função).
+- `sortear_questoes(materia, quantidade, topico, com_imagem)`: primeiro
+  as nunca vistas, depois as erradas há mais de 1 dia, por último as
+  certas há mais de 30 dias. Sem imagem por padrão (a tela ainda não
+  mostra figura). `responder_questao` corrige no servidor e devolve a
+  resposta anterior se o mesmo toque chegar duas vezes em 1 minuto.
+- Quiz do web e do app: **banco primeiro, a IA completa o que faltar**
+  (`@mentor/core/bancoDeQuestoes`, `@mentor/api/QuestoesRepository`).
+  Questão do banco chega com `correta = -1` e `corrigidaNoServidor`; a
+  tela espera a correção antes de pintar certo ou errado. O banco
+  embutido segue como reserva sem rede no app. O simulado continua só
+  com IA.
+- Importadas 2.002 questões do ENEM 2009 a 2023 (projeto enem-api,
+  GPL-2.0), cerca de 1.230 sem imagem. Matéria e tópico vieram de um
+  classificador por palavra-chave; o que ficou incerto está como
+  `rascunho` (504 de Natureza e Humanas, 63 de Espanhol). 2011 não
+  entrou: a fonte repete ids. Texto de prova é de terceiros: revisar
+  o uso antes de divulgar.
+- 1.017 testes.
 
 ### 2026-11-26 (2) — Sagui corre de uma árvore para a outra
 - Pedido do dono: ao trocar de árvore (tarefa concluída ou toque em

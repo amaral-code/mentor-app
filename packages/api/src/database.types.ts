@@ -1281,6 +1281,81 @@ export type Database = {
         }
         Relationships: []
       }
+      questoes: {
+        Row: {
+          id: string
+          origem: string
+          ano: number | null
+          numero: number | null
+          fonte: string
+          area: string
+          materia: string
+          topico: string | null
+          lingua: string | null
+          texto_base: string | null
+          enunciado: string
+          alternativas: Json
+          tem_imagem: boolean
+          dificuldade: string
+          status: string
+          criado_em: string
+        }
+        Insert: {
+          id: string
+          origem?: string
+          ano?: number | null
+          numero?: number | null
+          fonte: string
+          area: string
+          materia: string
+          topico?: string | null
+          lingua?: string | null
+          texto_base?: string | null
+          enunciado: string
+          alternativas: Json
+          tem_imagem?: boolean
+          dificuldade?: string
+          status?: string
+          criado_em?: string
+        }
+        Update: {
+          id?: string
+          origem?: string
+          ano?: number | null
+          numero?: number | null
+          fonte?: string
+          area?: string
+          materia?: string
+          topico?: string | null
+          lingua?: string | null
+          texto_base?: string | null
+          enunciado?: string
+          alternativas?: Json
+          tem_imagem?: boolean
+          dificuldade?: string
+          status?: string
+          criado_em?: string
+        }
+        Relationships: []
+      }
+      questoes_gabarito: {
+        Row: {
+          questao_id: string
+          correta: number
+          explicacao: string | null
+        }
+        Insert: {
+          questao_id: string
+          correta: number
+          explicacao?: string | null
+        }
+        Update: {
+          questao_id?: string
+          correta?: number
+          explicacao?: string | null
+        }
+        Relationships: []
+      }
       quiz_desempenho_topicos: {
         Row: {
           id: number
@@ -1470,6 +1545,36 @@ export type Database = {
           gatilho_em?: string
           lido?: boolean
           lido_em?: string | null
+        }
+        Relationships: []
+      }
+      respostas_questao: {
+        Row: {
+          id: number
+          user_id: string
+          questao_id: string
+          alternativa: number
+          acertou: boolean
+          tempo_segundos: number
+          criado_em: string
+        }
+        Insert: {
+          id?: number
+          user_id: string
+          questao_id: string
+          alternativa: number
+          acertou: boolean
+          tempo_segundos?: number
+          criado_em?: string
+        }
+        Update: {
+          id?: number
+          user_id?: string
+          questao_id?: string
+          alternativa?: number
+          acertou?: boolean
+          tempo_segundos?: number
+          criado_em?: string
         }
         Relationships: []
       }
@@ -2336,6 +2441,18 @@ export type Database = {
         }
         Returns: undefined
       }
+      responder_questao: {
+        Args: {
+          p_questao: string
+          p_alternativa: number
+          p_tempo?: number
+        }
+        Returns: {
+          acertou: boolean
+          correta: number
+          explicacao: string
+        }[]
+      }
       responder_vinculo: {
         Args: {
           p_id: string
@@ -2409,6 +2526,26 @@ export type Database = {
           p_parentesco?: string
         }
         Returns: Database["public"]["Tables"]["vinculos_responsavel"]["Row"]
+      }
+      sortear_questoes: {
+        Args: {
+          p_materia: string
+          p_quantidade?: number
+          p_topico?: string
+          p_com_imagem?: boolean
+        }
+        Returns: {
+          id: string
+          ano: number
+          fonte: string
+          materia: string
+          topico: string
+          texto_base: string
+          enunciado: string
+          alternativas: Json
+          tem_imagem: boolean
+          dificuldade: string
+        }[]
       }
       sou_criador_liga: {
         Args: {
