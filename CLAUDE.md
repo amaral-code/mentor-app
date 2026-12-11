@@ -358,6 +358,25 @@ principal, regra de permissão. Mais recente no topo.
   o uso antes de divulgar.
 - 1.017 testes.
 
+### 2026-12-01 — Revisão de código
+- **Migration 030 — rodar no Supabase.** O teto diário de moedas do foco
+  virava o dia às 21h de Brasília (o `::date::timestamptz` da 011 volta a
+  data no fuso UTC) e somava pelo início da sessão: estudar à noite
+  furava as 500 moedas. Agora soma por `criado_em` (hora do pagamento) a
+  partir da meia-noite real de Brasília. Teste novo prova a virada. Roda
+  ANTES da 031 (que chama `creditar_moedas_foco` por dentro e já previa
+  a 030); o teste usa `comoDono` porque desde a 031 o aluno não chama a
+  função direto.
+- Lint zerado (23 avisos + 3 que vieram com o app nativo). Dependências
+  de `useEffect`: ações de store entram no array; os que omitem de
+  propósito (AudioPlayer, relatório semanal, sagui da `FlorestaDoDia`)
+  têm exceção com o motivo. `PainelCuidado` assinava a store do
+  marketplace inteira e re-renderizava a cada mudança: agora usa seletores.
+- DOMPurify 3.4.13 → 3.5.0 (vulnerabilidade crítica de XSS, via Mermaid).
+- Mais 11 consultas dos repositórios tipadas com os tipos gerados.
+- `regraPontuacao` ganhou 30 s: varre web, pacotes e app mobile, e no
+  `npm test` com os seis workspaces em paralelo estourava os 5 s padrão.
+
 ### 2026-11-26 (2) — Sagui corre de uma árvore para a outra
 - Pedido do dono: ao trocar de árvore (tarefa concluída ou toque em
   outra), o sagui desce da toca, **galopa pelo caminho de terra como um
@@ -797,10 +816,14 @@ principal, regra de permissão. Mais recente no topo.
 - A chave **`service_role` do Supabase** que estava em 18 scripts de `tools/`
   saiu do código (2026-11-15), mas continua no histórico do git, válida até
   2036. Precisa ser **rotacionada no painel do Supabase** (issue #18).
-- Muitos warnings de `react-hooks/exhaustive-deps` (`npm run lint`). Alguns são
-  intencionais, outros causam estado velho — avaliar caso a caso.
-- **Teto diário de moedas do foco vira o dia às 21h de Brasília** (migration
-  011, `creditar_moedas_foco`): `(now() at time zone 'America/Sao_Paulo')::date::timestamptz`
-  converte a data de volta no fuso da sessão (UTC no Supabase), e a soma do
-  dia filtra por `inicio` da sessão. O teste "respeita o teto diario" falha
-  quando roda entre ~21h e ~1h de Brasília. Não corrigido: é regra de produto.
+- **KaTeX com vulnerabilidade baixa** (GHSA-238p-pmpm-9mq7), dependência do
+  Mermaid 11. A correção só vem com o Mermaid 12 (versão maior). Atualizar
+  junto com uma revisão dos mapas mentais do Caderno.
+- 9 consultas em `packages/api` ainda tipam a linha com `any` porque o
+  formato não bate com a linha crua (select com `perfis(nome)` embutido, ou
+  linha única tratada à parte). Ex.: `vincular_por_codigo` devolve
+  `parentesco` nulo, mas `VinculoResponsavel.parentesco` é `string`.
+- `npm audit` aponta 8 vulnerabilidades (2 altas, 4 moderadas, 2 baixas)
+  nas dependências que vieram com o app Expo. Não avaliadas ainda.
+- Testes que medem tempo (`quizLotes > roda de fato em paralelo`) oscilam
+  quando a máquina está carregada (os seis workspaces em paralelo).

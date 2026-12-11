@@ -603,6 +603,34 @@ describe('escudo de dopamina', () => {
     expect(carteira.total_ganho).toBeLessThanOrEqual(500);
   });
 
+  it('o dia do teto vira a meia-noite de Brasilia, contando pelo pagamento (030)', async () => {
+    // Antes da 030 o dia virava a meia-noite UTC (21h de Brasilia) e a
+    // soma olhava o inicio da sessao: estudar a noite furava o teto.
+    // Um aluno so deste teste (os outros ja ganharam moedas hoje em testes
+    // anteriores) recebeu 500 moedas 1 minuto ANTES da meia-noite de
+    // Brasilia (ontem) e 480 moedas 1 minuto DEPOIS (hoje).
+    const notivago = (await db.query(
+      `insert into auth.users (email, raw_user_meta_data)
+       values ('notivago@test.br', jsonb_build_object('nome', 'Noa Notivaga')) returning id`,
+    )).rows[0].id;
+    const meiaNoiteSp = `date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'`;
+    await db.query(
+      `insert into public.sessoes_offline (user_id, inicio, fim, minutos_offline, moedas_creditadas, criado_em)
+       values ($1, ${meiaNoiteSp} - interval '3 hours', ${meiaNoiteSp} - interval '1 minute', 179, 500,
+               ${meiaNoiteSp} - interval '1 minute'),
+              ($1, ${meiaNoiteSp} - interval '2 hours', least(now(), ${meiaNoiteSp} + interval '1 minute'), 120, 480,
+               least(now(), ${meiaNoiteSp} + interval '1 minute'))`,
+      [notivago],
+    );
+
+    // Uma sessao de 25 min valeria 31 moedas; sobram so 20 para hoje.
+    // As 500 de ontem nao contam. comoDono: desde a 031 a funcao so e
+    // chamada por dentro de encerrar_sessao_foco, e aqui o alvo e a formula.
+    const r = (await comoDono(notivago,
+      `select * from public.creditar_moedas_foco(now() - interval '25 minutes', now(), 0, 'enem')`)).rows[0];
+    expect(r.moedas_creditadas).toBe(20);
+  });
+
   it('nao deixa gastar mais do que tem nem escrever o saldo direto', async () => {
     await expect(
       comoUsuario(aluno, `select public.gastar_moedas_foco(99999,'teste')`),

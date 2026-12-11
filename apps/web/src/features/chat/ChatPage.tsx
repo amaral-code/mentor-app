@@ -10,7 +10,7 @@ import {
   MODO_PADRAO,
   conversarComMentor,
 } from '../../shared/lib/chatGrounding';
-import { ChatMessage, ChatPersona } from '@mentor/core/types';
+import { ChatMessage } from '@mentor/core/types';
 import { playClick, speak, stopSpeech } from '../../shared/lib/sfx';
 import { buildContextGreeting, ultimaMateria } from '@mentor/core/contextMemory';
 import { PersonaManager } from '../../shared/ui/PersonaManager';
