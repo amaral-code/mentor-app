@@ -195,6 +195,22 @@ export interface QuizQuestion {
    * questao dificil pareceria o mesmo sintoma.
    */
   dificuldade?: Dificuldade;
+  /**
+   * Texto de apoio da questão (o "TEXTO I" do ENEM), mostrado antes do
+   * enunciado. Só nas questões do banco (034).
+   */
+  textoBase?: string;
+  /**
+   * Questão do banco: o gabarito NÃO veio com ela (`correta` é -1) e a
+   * tela precisa chamar `responder_questao` para saber se acertou.
+   */
+  corrigidaNoServidor?: boolean;
+  /**
+   * Figura de cada alternativa (mesma ordem de `alternativas`), quando a
+   * alternativa é um gráfico ou desenho. A alternativa pode ter só figura:
+   * aí o texto dela é vazio.
+   */
+  alternativasImagens?: (string | null)[];
 }
 
 export interface QuizResult {

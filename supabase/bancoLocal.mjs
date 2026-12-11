@@ -52,6 +52,7 @@ export const MIGRACOES = [
   '031_sessao_foco_relogio_servidor.sql',
   '032_chat_liga_tempo_real.sql',
   '033_objetivo_do_aluno.sql',
+  '034_banco_de_questoes.sql',
 ];
 
 /** Cria o banco e aplica as migrations. Devolve a instancia do PGlite. */

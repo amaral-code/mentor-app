@@ -17,7 +17,11 @@ import {
   RascunhoSimulado,
 } from '@mentor/core/quizHistory';
 import { supabaseRepository } from '@mentor/api/SupabaseRepository';
+import { questoesRepository } from '@mentor/api/QuestoesRepository';
+import { SEM_GABARITO, aplicarCorrecao, faltamParaIa, imagemPermitida, montarRodada } from '@mentor/core/bancoDeQuestoes';
 import { MATERIAS_QUIZ, TOPICOS_POR_MATERIA } from '@mentor/core/sessaoQuiz';
+import { TextoComFiguras } from './TextoComFiguras';
+
 import { playCorrect, playError, playLevelUp } from '../../shared/lib/sfx';
 import { mascotStore } from '@mentor/state/mascotStore';
 import { XpMilestone } from '../../shared/ui/XpMilestone';
@@ -28,7 +32,7 @@ type Stage = 'select' | 'topics' | 'playing' | 'result';
 
 const MAT_ICONS: Record<string, string> = {
   Matemática: '', Português: '', Biologia: '', Física: '', Química: '',
-  História: '', Geografia: '', Filosofia: '', Inglês: '🇬🇧', Redação: '',
+  História: '', Geografia: '', Filosofia: '', Sociologia: '', Inglês: '🇬🇧', Espanhol: '🇪🇸', Redação: '',
 };
 
 /* Matérias e tópicos vivem no @mentor/core: o app nativo oferece os mesmos. */
@@ -50,6 +54,12 @@ function CronometroSimulado({ fimEm, texto }: { fimEm: number; texto: string }) 
       {texto || '--:--'}
     </span>
   );
+}
+
+/** Figura da alternativa, só se for do nosso armazenamento. */
+function figuraDaAlternativa(q: QuizQuestion, idx: number): string | null {
+  const url = q.alternativasImagens?.[idx];
+  return url && imagemPermitida(url) ? url : null;
 }
 
 function parseQuestions(text: string): QuizQuestion[] {
@@ -151,6 +161,11 @@ export function QuizPage() {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAlt, setSelectedAlt] = useState<number | null>(null);
+  /**
+   * Alternativa tocada numa questao do banco, enquanto o servidor
+   * corrige. A tela ainda nao sabe a certa: nada fica verde nem vermelho.
+   */
+  const [corrigindo, setCorrigindo] = useState<number | null>(null);
   /** Dica da questao atual visivel (recolhe a cada troca de questao). */
   const [showDica, setShowDica] = useState(false);
   /** Acertos seguidos: alimenta a comemoracao do sagui. */
@@ -223,96 +238,115 @@ export function QuizPage() {
     /* Zera aqui: sem isso, a contagem da geracao ANTERIOR aparecia no
        botao antes do primeiro lote novo chegar. */
     setProgressoGeracao('');
-    mascotStore.getState().setState('loading', 'Gerando suas questões com a IA');
+    mascotStore.getState().setState('loading', 'Separando suas questões');
+
+    /*
+     * Banco do ENEM primeiro (034): questao real, gabarito oficial e sem
+     * repetir o que o aluno viu ha pouco. A IA so completa o que faltar
+     * (topico raro, materia sem questao no banco). Falha no banco nao
+     * trava nada: vira lista vazia e a IA faz a rodada inteira, como
+     * antes da 034.
+     */
+    let doBanco: QuizQuestion[] = [];
     try {
-      if (!aiAvailable(apiKey)) {
-        setToast('IA indisponível no momento. Confira a configuração no Perfil.', 'error');
-        setGenerating(false);
-        mascotStore.getState().setState('error', 'Preciso da IA configurada no Perfil para criar as questões!');
-        return;
-      }
-      const topicPrompt = topicos.includes('Geral') ? 'Geral' : topicos.join(', ');
-      /*
-       * Antirrepeticao, camada 1 (prompt): o historico recente da materia
-       * entra no pedido para a banca nao repetir nem reformular. Falha
-       * de leitura nao trava a geracao - so perde essa camada.
-       */
-      let historico: { hash: string; preview: string }[] = [];
+      doBanco = await questoesRepository.sortear(mat, qtd, topicos);
+    } catch { /* sem banco: segue so com a IA */ }
+    const faltam = faltamParaIa(qtd, doBanco.length);
+
+    let daIa: QuizQuestion[] = [];
+    let historico: { hash: string; preview: string }[] = [];
+    let erroIa: string | null = null;
+    if (faltam > 0 && aiAvailable(apiKey)) {
       try {
-        historico = await supabaseRepository.loadHistoricoQuiz(mat, 30);
-      } catch { /* offline: segue sem historico */ }
-      /*
-       * Geracao em JSON com schema fixo (tema, 4 alternativas, indice,
-       * explicacao, dica, fonte, dificuldade): e o que garante que as
-       * questoes RENDERIZEM. Se o modelo devolver texto fora do schema,
-       * o parser legado tenta aproveitar a mesma resposta (sem nova
-       * chamada).
-       */
-      const { questions: geradas, raw } = await generateQuizStructured(
-        mat, topicPrompt, apiKey, qtd, {
-          dificuldade: nivel,
-          historico: historico.map(h => h.preview),
-          /* Espera longa com spinner so diz "aguarde". Com a contagem, o
-             aluno ve que ha avanco e quanto falta. */
-          onProgresso: (prontas, total) => {
-            if (montadoRef.current) setProgressoGeracao(`${prontas} de ${total} questões prontas`);
-          },
-        },
-      );
-      let parsed = geradas.slice(0, qtd);
-      if (parsed.length === 0) {
-        const legado = parseQuestions(raw).map(q => ({ ...q, materia: mat })).slice(0, qtd);
-        if (legado.length > 0) {
-          parsed = legado;
-          setToast('Questões geradas em formato alternativo.', 'info');
-        }
-      }
-      /*
-       * Antirrepeticao, camada 2 (filtro): descarta pelo mesmo hash do
-       * banco o que voltou repetido. Camada 3 (unique no banco) cobre
-       * corrida entre abas na gravacao abaixo.
-       */
-      if (parsed.length > 0 && historico.length > 0) {
-        const vistos = new Set(historico.map(h => h.hash));
-        const ineditas = filtrarIneditas(parsed, vistos);
-        if (ineditas.length > 0 && ineditas.length < parsed.length) {
-          setToast('Algumas questões repetidas foram trocadas por inéditas.', 'info');
-        }
-        parsed = ineditas;
-      }
-      if (parsed.length > 0) {
-        setQuestions(parsed.map(q => ({ ...q, materia: mat })));
-        setCurrentIndex(0); setSelectedAlt(null); setShowExplanation(false); setShowDica(false); setAcertos(0); setResult(null);
-        setRespostas({}); setShowGabarito(false); setTutorTexto({}); setTutorLoading(null);
-        setModoQuiz('quiz'); setSimuladoFimEm(null); setRascunhoDisponivel(null);
-        finalizadoRef.current = false;
-        setStage('playing');
+        const topicPrompt = topicos.includes('Geral') ? 'Geral' : topicos.join(', ');
         /*
-         * Antirrepeticao, camada 3 (registro): grava com upsert pelo
-         * conflito (usuario, hash). Falha aqui nao tira o quiz da tela -
-         * o que se perde e o registro, avisado sem travar.
+         * Antirrepeticao, camada 1 (prompt): o historico recente da materia
+         * entra no pedido para a banca nao repetir nem reformular. Falha
+         * de leitura nao trava a geracao - so perde essa camada.
          */
+        try {
+          historico = await supabaseRepository.loadHistoricoQuiz(mat, 30);
+        } catch { /* offline: segue sem historico */ }
+        /*
+         * Geracao em JSON com schema fixo (tema, 4 alternativas, indice,
+         * explicacao, dica, fonte, dificuldade): e o que garante que as
+         * questoes RENDERIZEM. Se o modelo devolver texto fora do schema,
+         * o parser legado tenta aproveitar a mesma resposta (sem nova
+         * chamada).
+         */
+        const { questions: geradas, raw } = await generateQuizStructured(
+          mat, topicPrompt, apiKey, faltam, {
+            dificuldade: nivel,
+            historico: historico.map(h => h.preview),
+            /* Espera longa com spinner so diz "aguarde". Com a contagem, o
+               aluno ve que ha avanco e quanto falta. */
+            onProgresso: (prontas, total) => {
+              if (montadoRef.current) setProgressoGeracao(`${prontas} de ${total} questões prontas`);
+            },
+          },
+        );
+        daIa = geradas.slice(0, faltam);
+        if (daIa.length === 0) {
+          const legado = parseQuestions(raw).map(q => ({ ...q, materia: mat })).slice(0, faltam);
+          if (legado.length > 0) {
+            daIa = legado;
+            setToast('Questões geradas em formato alternativo.', 'info');
+          }
+        }
+        /*
+         * Antirrepeticao, camada 2 (filtro): descarta pelo mesmo hash do
+         * banco o que voltou repetido. Camada 3 (unique no banco) cobre
+         * corrida entre abas na gravacao abaixo.
+         */
+        if (daIa.length > 0 && historico.length > 0) {
+          const vistos = new Set(historico.map(h => h.hash));
+          const ineditas = filtrarIneditas(daIa, vistos);
+          if (ineditas.length > 0 && ineditas.length < daIa.length) {
+            setToast('Algumas questões repetidas foram trocadas por inéditas.', 'info');
+          }
+          daIa = ineditas;
+        }
+      } catch (e: any) {
+        erroIa = e?.message || 'Erro ao gerar questões';
+      }
+    }
+
+    const rodada = montarRodada(doBanco, daIa, qtd);
+    if (rodada.length > 0) {
+      if (doBanco.length > 0 && rodada.length < qtd) {
+        setToast(`Separei ${rodada.length} questões para agora.`, 'info');
+      }
+      setQuestions(rodada.map(q => ({ ...q, materia: q.materia || mat })));
+      setCurrentIndex(0); setSelectedAlt(null); setCorrigindo(null); setShowExplanation(false); setShowDica(false); setAcertos(0); setResult(null);
+      setRespostas({}); setShowGabarito(false); setTutorTexto({}); setTutorLoading(null);
+      setModoQuiz('quiz'); setSimuladoFimEm(null); setRascunhoDisponivel(null);
+      finalizadoRef.current = false;
+      setStage('playing');
+      /*
+       * Antirrepeticao, camada 3 (registro): so as questoes da IA. As do
+       * banco ja ficam em respostas_questao, que e o que o sorteio le.
+       */
+      if (daIa.length > 0) {
         persistir(
-          supabaseRepository.saveQuestoesExibidas(mat, parsed.map(q => ({
+          supabaseRepository.saveQuestoesExibidas(mat, daIa.map(q => ({
             topico: q.topico, enunciado: q.enunciado, dificuldade: q.dificuldade,
           }))),
           { mensagem: 'O histórico antirrepetição não foi salvo.' },
         );
-        mascotStore.getState().setState('idle', 'Respira fundo e leia a questão com calma. ');
-      } else {
-        setToast(
-          historico.length > 0
-            ? 'Todas as questões geradas já haviam sido cobradas. Tente outro tópico.'
-            : 'Não foi possível gerar questões. Tente outros tópicos.',
-          'error',
-        );
-        setStage('topics');
-        mascotStore.getState().setState('error', 'Não consegui gerar as questões. Tenta outros tópicos!');
       }
-    } catch (e: any) {
-      setToast(e?.message || 'Erro ao gerar questões', 'error');
+      mascotStore.getState().setState('idle', 'Respira fundo e leia a questão com calma. ');
+    } else if (faltam > 0 && !aiAvailable(apiKey)) {
+      setToast('IA indisponível no momento. Confira a configuração no Perfil.', 'error');
+      mascotStore.getState().setState('error', 'Preciso da IA configurada no Perfil para criar as questões!');
+    } else {
+      setToast(
+        erroIa ?? (historico.length > 0
+          ? 'Todas as questões geradas já haviam sido cobradas. Tente outro tópico.'
+          : 'Não foi possível gerar questões. Tente outros tópicos.'),
+        'error',
+      );
       setStage('topics');
-      mascotStore.getState().setState('error', 'Ops! Algo deu errado ao gerar as questões.');
+      mascotStore.getState().setState('error', 'Não consegui separar as questões. Tenta outros tópicos!');
     }
     setGenerating(false);
     /* A contagem some junto com o estado de geracao: deixa-la para tras
@@ -627,13 +661,40 @@ export function QuizPage() {
   }
 
   function handleAnswer(idx: number) {
-    if (selectedAlt !== null) return;
+    if (selectedAlt !== null || corrigindo !== null) return;
+    const questao = questions[currentIndex];
+    /*
+     * Questao do banco (034): o gabarito nao esta no navegador. Quem diz
+     * se acertou e responder_questao; so depois disso a tela pinta a
+     * certa. Falhou a rede: a escolha nao conta e o aluno toca de novo.
+     */
+    if (questao.corrigidaNoServidor && questao.correta === SEM_GABARITO) {
+      const indice = currentIndex;
+      setCorrigindo(idx);
+      questoesRepository
+        .responder(questao.id, idx, (Date.now() - inicioQuestao.current) / 1000)
+        .then((c) => {
+          if (!montadoRef.current) return;
+          setQuestions((qs) => aplicarCorrecao(qs, indice, c));
+          setCorrigindo(null);
+          registrarEscolha(idx, { ...questao, correta: c.correta }, indice);
+        })
+        .catch(() => {
+          if (!montadoRef.current) return;
+          setCorrigindo(null);
+          setToast('Não consegui corrigir agora. Toque de novo na alternativa.', 'error');
+        });
+      return;
+    }
+    registrarEscolha(idx, questao, currentIndex);
+  }
+
+  function registrarEscolha(idx: number, questao: QuizQuestion, indice: number) {
     setSelectedAlt(idx);
     setShowExplanation(true);
-    const questao = questions[currentIndex];
     const acertou = idx === questao.correta;
     // Guarda a escolha para o gabarito detalhado no final.
-    setRespostas(prev => ({ ...prev, [currentIndex]: idx }));
+    setRespostas(prev => ({ ...prev, [indice]: idx }));
 
     /*
      * Telemetria silenciosa (StudyTelemetry).
@@ -675,7 +736,7 @@ export function QuizPage() {
 
   function nextQuestion() {
     if (currentIndex + 1 < questions.length) {
-      setCurrentIndex(p => p + 1); setSelectedAlt(null); setShowExplanation(false); setShowDica(false);
+      setCurrentIndex(p => p + 1); setSelectedAlt(null); setCorrigindo(null); setShowExplanation(false); setShowDica(false);
     } else { finishQuiz(); }
   }
 
@@ -1025,7 +1086,7 @@ export function QuizPage() {
                     ))}
                   </div>
                   <p className="text-xs font-bold text-slate-500 mb-1">Dificuldade: {q.dificuldade ?? 'media'}</p>
-                  <p className="text-sm text-slate-700 leading-relaxed">{q.explicacao}</p>
+                  {q.explicacao && <p className="text-sm text-slate-700 leading-relaxed">{q.explicacao}</p>}
                   {respostas[i] !== undefined && respostas[i] !== q.correta && (
                     <div className="mt-3">
                       {tutorTexto[q.id] ? (
@@ -1134,6 +1195,13 @@ export function QuizPage() {
         {/* No computador o sagui "fala" a pergunta, como o personagem das
             lições do Duolingo. No celular o enunciado vem direto, sem balão,
             para não roubar altura da tela. */}
+        {/* Texto de apoio do ENEM ("TEXTO I"): vem antes da pergunta,
+            como na prova, em letra de leitura e não de título. */}
+        {question.textoBase && (
+          <div className="mb-4 cartao p-4 md:p-5">
+            <TextoComFiguras texto={question.textoBase} className="text-base text-slate-700 leading-relaxed whitespace-pre-wrap" />
+          </div>
+        )}
         <div className="mb-6 md:flex md:items-end md:gap-4">
           <img
             src="/assets/sagui_estudando_2.png"
@@ -1144,7 +1212,7 @@ export function QuizPage() {
           />
           <div className="md:relative md:flex-1 md:rounded-[22px] md:border-2 md:border-slate-200 md:bg-white md:px-6 md:py-5 md:shadow-lip">
             <span className="hidden md:block absolute -left-[9px] bottom-8 w-4 h-4 rotate-45 bg-white border-l-2 border-b-2 border-slate-200" aria-hidden="true" />
-            <p className="text-xl md:text-2xl text-tinta-900 font-extrabold leading-snug">{question.enunciado}</p>
+            <TextoComFiguras texto={question.enunciado} className="text-xl md:text-2xl text-tinta-900 font-extrabold leading-snug" />
           </div>
         </div>
 
@@ -1172,11 +1240,14 @@ export function QuizPage() {
           {question.alternativas.map((alt, idx) => {
             const certa = respondeu && idx === question.correta;
             const errada = respondeu && idx === selectedAlt && idx !== question.correta;
+            const emCorrecao = corrigindo === idx;
             const caixa = certa
               ? 'bg-emerald-50 border-emerald-500 shadow-lip-esmeralda text-emerald-800'
               : errada
                 ? 'bg-red-50 border-red-500 shadow-lip-vermelho text-red-800'
-                : respondeu
+                : emCorrecao
+                  ? 'bg-ceu-50 border-ceu-500 shadow-lip text-tinta-900'
+                  : respondeu
                   ? 'bg-white border-slate-200 shadow-lip text-slate-400'
                   : 'bg-white border-slate-200 shadow-lip text-tinta-900 hover:bg-ceu-50 hover:border-ceu-200';
             const letra = certa
@@ -1188,7 +1259,8 @@ export function QuizPage() {
               <m.button
                 key={idx}
                 onClick={() => handleAnswer(idx)}
-                disabled={respondeu}
+                disabled={respondeu || corrigindo !== null}
+                aria-busy={emCorrecao || undefined}
                 initial={reduzir ? false : { opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={reduzir ? { duration: 0 } : { delay: atrasoDoItem(idx), duration: 0.22 }}
@@ -1199,11 +1271,25 @@ export function QuizPage() {
                 <span className={`inline-flex items-center justify-center w-9 h-9 rounded-[10px] border-2 text-sm font-black shrink-0 ${letra}`}>
                   {String.fromCharCode(65 + idx)}
                 </span>
-                <span>{alt}</span>
+                <span className="min-w-0 flex flex-col gap-2">
+                  {figuraDaAlternativa(question, idx) && (
+                    <img
+                      src={figuraDaAlternativa(question, idx)!}
+                      alt={alt || `Figura da alternativa ${String.fromCharCode(65 + idx)}`}
+                      loading="lazy"
+                      className="block max-w-full h-auto max-h-56 rounded-lg bg-white"
+                    />
+                  )}
+                  {alt && <span>{alt}</span>}
+                </span>
               </m.button>
             );
           })}
         </div>
+
+        {corrigindo !== null && (
+          <p className="mt-4 text-sm font-extrabold text-ceu-700" role="status">Corrigindo sua resposta...</p>
+        )}
 
         {/* Faixa de resultado: verde no acerto, vermelha no erro, com a
             explicação, o tutor e o botão de seguir. */}
@@ -1227,10 +1313,11 @@ export function QuizPage() {
             </div>
             {!acertouAgora && (
               <p className="text-base font-extrabold text-red-700">
-                Resposta correta: {String.fromCharCode(65 + question.correta)}) {question.alternativas[question.correta]}
+                Resposta correta: {String.fromCharCode(65 + question.correta)}
+                {question.alternativas[question.correta] ? `) ${question.alternativas[question.correta]}` : ''}
               </p>
             )}
-            {showExplanation && (
+            {showExplanation && question.explicacao && (
               <div className="rounded-2xl bg-white/70 p-3.5">
                 <p className={`text-xs font-extrabold uppercase tracking-wide mb-1 ${acertouAgora ? 'text-emerald-700' : 'text-red-700'}`}>
                   <BookOpen size={14} className="inline-block align-[-0.15em] mr-1" />Explicação

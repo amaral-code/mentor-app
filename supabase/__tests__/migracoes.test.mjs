@@ -88,6 +88,9 @@ beforeAll(async () => {
     revoke all on function public.limpar_demonstracao() from authenticated;
     -- 031: a porta antiga das moedas (cliente dizia início e fim) fechou.
     revoke all on function public.creditar_moedas_foco(timestamptz, timestamptz, integer, text) from authenticated;
+    -- 034: gabarito fechado e resposta só pela função.
+    revoke all on public.questoes_gabarito from anon, authenticated;
+    revoke insert, update, delete on public.respostas_questao from anon, authenticated;
   `);
 
   const criar = async (email, nome) =>
@@ -1914,5 +1917,79 @@ describe('insights da turma: escala e regra (029)', () => {
     const [r] = await linhas(prof, `select * from public.insights_turma_24h(24)`);
     expect(r.alunos_com_dificuldade).toBe(2);
     expect(r.total_alunos).toBe(2);
+  });
+});
+
+describe('banco de questões (034)', () => {
+  let a1;
+  let a2;
+  const criar = async (email) =>
+    (await db.query(
+      `insert into auth.users (email, raw_user_meta_data) values ($1::text, '{"nome":"Q"}') returning id`,
+      [email],
+    )).rows[0].id;
+
+  beforeAll(async () => {
+    a1 = await criar('q1034@test.br');
+    a2 = await criar('q2034@test.br');
+    const alts = JSON.stringify([{ texto: 'a' }, { texto: 'b' }, { texto: 'c' }, { texto: 'd' }, { texto: 'e' }]);
+    for (let i = 1; i <= 6; i++) {
+      await db.query(
+        `insert into public.questoes (id, fonte, area, materia, enunciado, alternativas, status, tem_imagem)
+         values ($1, 'ENEM', 'matematica', 'Mat034', 'q', $2::jsonb, $3, $4)`,
+        [`m${i}`, alts, i === 6 ? 'rascunho' : 'publicada', i === 5],
+      );
+      await db.query(`insert into public.questoes_gabarito values ($1, 2, 'porque sim')`, [`m${i}`]);
+    }
+  });
+
+  const ids = (rows) => rows.map((r) => r.id).sort();
+
+  it('o aluno nao le o gabarito nem por select direto', async () => {
+    await expect(linhas(a1, `select * from public.questoes_gabarito`)).rejects.toThrow(/permission denied/);
+  });
+
+  it('o sorteio nao traz gabarito, nem rascunho, nem questao com imagem por padrao', async () => {
+    const r = await linhas(a1, `select * from public.sortear_questoes('Mat034', 10)`);
+    expect(ids(r)).toEqual(['m1', 'm2', 'm3', 'm4']);
+    expect(r[0]).not.toHaveProperty('correta');
+    expect(await linhas(a1, `select * from public.sortear_questoes('Mat034', 10, null, true)`)).toHaveLength(5);
+  });
+
+  it('corrige no servidor e devolve a certa so depois da resposta', async () => {
+    const [errou] = await linhas(a1, `select * from public.responder_questao('m1', 0, 30)`);
+    expect([errou.acertou, errou.correta, errou.explicacao]).toEqual([false, 2, 'porque sim']);
+    const [acertou] = await linhas(a1, `select * from public.responder_questao('m2', 2, 30)`);
+    expect(acertou.acertou).toBe(true);
+  });
+
+  it('clique duplo nao grava de novo e a primeira resposta vale', async () => {
+    const [r] = await linhas(a1, `select * from public.responder_questao('m1', 2, 30)`);
+    expect(r.acertou).toBe(false);
+    expect(await linhas(a1, `select * from public.respostas_questao where questao_id = 'm1'`)).toHaveLength(1);
+  });
+
+  it('nao repete: errada volta em 1 dia, certa so em 30', async () => {
+    expect(ids(await linhas(a1, `select * from public.sortear_questoes('Mat034', 10)`))).toEqual(['m3', 'm4']);
+    await db.query(`update public.respostas_questao set criado_em = now() - interval '2 days' where user_id = $1`, [a1]);
+    let r = await linhas(a1, `select * from public.sortear_questoes('Mat034', 10)`);
+    expect(ids(r)).toEqual(['m1', 'm3', 'm4']);
+    expect(r[2].id).toBe('m1'); // as ineditas vem antes da errada
+    await db.query(`update public.respostas_questao set criado_em = now() - interval '31 days' where questao_id = 'm2'`);
+    r = await linhas(a1, `select * from public.sortear_questoes('Mat034', 10)`);
+    expect(r.map((x) => x.id).slice(2)).toEqual(['m1', 'm2']); // a certa vem por ultimo
+  });
+
+  it('resposta so entra pela funcao, e cada aluno so ve a propria', async () => {
+    await expect(
+      linhas(a1, `insert into public.respostas_questao (user_id, questao_id, alternativa, acertou) values ($1, 'm3', 0, true)`, [a1]),
+    ).rejects.toThrow(/permission denied/);
+    expect(await linhas(a2, `select * from public.respostas_questao`)).toHaveLength(0);
+    expect(await linhas(a2, `select * from public.sortear_questoes('Mat034', 10)`)).toHaveLength(4);
+  });
+
+  it('recusa alternativa fora da questao e questao em rascunho', async () => {
+    await expect(linhas(a1, `select * from public.responder_questao('m3', 7)`)).rejects.toThrow(/alternativa invalida/);
+    await expect(linhas(a1, `select * from public.responder_questao('m6', 0)`)).rejects.toThrow(/questao inexistente/);
   });
 });
