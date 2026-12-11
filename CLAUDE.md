@@ -322,6 +322,15 @@ principal, regra de permissão. Mais recente no topo.
   não tem questão delas, então a missão da árvore usa
   `MATERIAS_DA_MISSAO` (só o que o banco embutido tem); sem isso, uma
   árvore de Sociologia abriria um verdadeiro ou falso vazio (há teste).
+- **Tópicos**: 1.336 questões que estavam sem tópico ganharam um por
+  regras de palavra-chave rodadas no banco (o enunciado pesa mais que o
+  texto de apoio; Inglês e Espanhol são quase todas Interpretação
+  Textual). 185 ficaram sem: o texto não dava pista, em geral porque a
+  informação está na figura. Tópicos novos em `TOPICOS_POR_MATERIA`
+  (Português: Gêneros Textuais, Variação Linguística, Artes, Esporte e
+  Corpo; Matemática: Razão e Proporção, Porcentagem e Juros, Escalas e
+  Unidades, Aritmética; História: oito períodos). O nome tem que bater
+  letra por letra com `questoes.topico`, senão o filtro cai na IA.
 - Classificação feita sem revisão de professor: vale uma conferência.
 - 1.022 testes.
 

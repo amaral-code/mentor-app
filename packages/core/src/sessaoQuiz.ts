@@ -16,13 +16,18 @@ import { hashEnunciado } from './quizHistory';
  */
 export const MATERIAS_QUIZ = ['Matemática', 'Português', 'Biologia', 'Física', 'Química', 'História', 'Geografia', 'Filosofia', 'Sociologia', 'Inglês', 'Espanhol', 'Redação'];
 
+/*
+ * Os tópicos precisam bater, letra por letra, com o campo topico do banco
+ * de questões: o sorteio filtra por igualdade, e um tópico que só existe
+ * aqui faria o quiz vir inteiro da IA.
+ */
 export const TOPICOS_POR_MATERIA: Record<string, string[]> = {
-  Matemática: ['Trigonometria', 'Funções', 'Geometria Plana', 'Geometria Espacial', 'Probabilidade', 'Estatística', 'Análise Combinatória', 'Matrizes', 'Logaritmos', 'Progressões'],
-  Português: ['Crase', 'Concordância', 'Regência', 'Figuras de Linguagem', 'Interpretação Textual', 'Literatura Brasileira', 'Funções da Linguagem', 'Ortografia', 'Morfologia', 'Colocação Pronominal'],
+  Matemática: ['Trigonometria', 'Funções', 'Geometria Plana', 'Geometria Espacial', 'Probabilidade', 'Estatística', 'Análise Combinatória', 'Matrizes', 'Logaritmos', 'Progressões', 'Razão e Proporção', 'Porcentagem e Juros', 'Escalas e Unidades', 'Aritmética'],
+  Português: ['Crase', 'Concordância', 'Regência', 'Figuras de Linguagem', 'Interpretação Textual', 'Literatura Brasileira', 'Funções da Linguagem', 'Ortografia', 'Morfologia', 'Colocação Pronominal', 'Gêneros Textuais', 'Variação Linguística', 'Artes', 'Esporte e Corpo'],
   Biologia: ['Citologia', 'Genética', 'Ecologia', 'Fisiologia Humana', 'Botânica', 'Zoologia', 'Evolução', 'Microbiologia', 'Bioquímica', 'Imunologia'],
   Física: ['Mecânica', 'Termodinâmica', 'Óptica', 'Eletromagnetismo', 'Ondulatória', 'Hidrostática', 'Física Moderna', 'Cinemática', 'Dinâmica', 'Eletrodinâmica'],
   Química: ['Química Orgânica', 'Estequiometria', 'Soluções', 'Termoquímica', 'Eletroquímica', 'Cinética Química', 'Equilíbrio Químico', 'Atomística', 'Ligações Químicas', 'Funções Inorgânicas'],
-  História: ['Brasil Colônia', 'Brasil Império', 'Era Vargas', 'Ditadura Militar', 'Revolução Francesa', 'Guerras Mundiais', 'Grécia Antiga', 'Roma Antiga', 'Independência do Brasil', 'República Velha'],
+  História: ['Brasil Colônia', 'Brasil Império', 'Era Vargas', 'Ditadura Militar', 'Revolução Francesa', 'Guerras Mundiais', 'Grécia Antiga', 'Roma Antiga', 'Independência do Brasil', 'República Velha', 'República de 1946', 'Escravidão e Resistência', 'Antiguidade Oriental', 'Idade Média', 'Idade Moderna', 'Revolução Industrial', 'Mundo Contemporâneo', 'Povos Originários da América'],
   Geografia: ['Geopolítica', 'Climatologia', 'Geomorfologia', 'Urbanização', 'População', 'Cartografia', 'Meio Ambiente', 'Hidrografia', 'Agricultura', 'Globalização'],
   Filosofia: ['Filosofia Antiga', 'Filosofia Medieval', 'Racionalismo', 'Empirismo', 'Ética', 'Política', 'Filosofia Contemporânea', 'Lógica', 'Estética', 'Existencialismo'],
   Sociologia: ['Cultura e Identidade', 'Movimentos Sociais', 'Trabalho', 'Desigualdade Social', 'Cidadania e Direitos', 'Meios de Comunicação', 'Instituições Sociais', 'Racismo e Diversidade', 'Violência', 'Estado e Poder'],
