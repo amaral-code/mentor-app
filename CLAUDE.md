@@ -11,7 +11,7 @@ Monorepo (npm workspaces + Turborepo). Rode tudo da raiz:
 ```bash
 npm run dev      # app web na porta 5180 (já inclui o back-end /api)
 npm run build    # turbo: tsc -b && vite build do @mentor/web
-npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 998 testes
+npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 1.022 testes
 npm run lint     # oxlint (barra APIs de navegador em packages/*)
 npm run typecheck       # turbo: tsc em todos os workspaces
 npm run gen:types       # regera os tipos do banco a partir das migrations
@@ -301,6 +301,62 @@ compatível com esse padrão.
 
 Registre aqui toda alteração relevante: rota nova, schema novo, componente
 principal, regra de permissão. Mais recente no topo.
+
+### 2026-12-10 (2) — Questões com figura e as que estavam sem matéria
+- **Figuras no quiz.** As imagens das questões foram copiadas do enem.dev
+  para o Storage do Supabase (bucket público `questoes`,
+  `enem/<ano>/<numero>/...`): a CSP do web só aceita imagem de
+  `*.supabase.co`. 1.771 de 1.774 copiadas; as 7 questões cuja figura não
+  veio ficaram `em_revisao`. `partesDoTexto` (`@mentor/core/bancoDeQuestoes`)
+  separa texto e figura do markdown, e `paraQuestaoDoQuiz` **descarta a
+  questão** se alguma figura não for https de `*.supabase.co`. Alternativa
+  só com figura chega em `alternativasImagens`. `TextoComFiguras` no web e
+  no app; o repositório sorteia com `p_com_imagem: true`.
+- **Todas as rascunho publicadas.** As 501 de Natureza e Humanas foram
+  classificadas por leitura, uma a uma (a fonte errava a área em muitas:
+  havia Português e Matemática marcadas como Humanas). As 33 publicadas
+  cuja matéria não batia com a numeração da prova foram corrigidas, e as
+  63 de Espanhol foram publicadas. Ficou 1 em rascunho (`enem-2023-132`,
+  alternativas vazias). Total: 2.565 publicadas, 909 com figura.
+- **Sociologia e Espanhol** entraram em `MATERIAS_QUIZ`. O banco embutido
+  não tem questão delas, então a missão da árvore usa
+  `MATERIAS_DA_MISSAO` (só o que o banco embutido tem); sem isso, uma
+  árvore de Sociologia abriria um verdadeiro ou falso vazio (há teste).
+- **Tópicos**: 1.336 questões que estavam sem tópico ganharam um por
+  regras de palavra-chave rodadas no banco (o enunciado pesa mais que o
+  texto de apoio; Inglês e Espanhol são quase todas Interpretação
+  Textual). 185 ficaram sem: o texto não dava pista, em geral porque a
+  informação está na figura. Tópicos novos em `TOPICOS_POR_MATERIA`
+  (Português: Gêneros Textuais, Variação Linguística, Artes, Esporte e
+  Corpo; Matemática: Razão e Proporção, Porcentagem e Juros, Escalas e
+  Unidades, Aritmética; História: oito períodos). O nome tem que bater
+  letra por letra com `questoes.topico`, senão o filtro cai na IA.
+- Classificação feita sem revisão de professor: vale uma conferência.
+- 1.022 testes.
+
+### 2026-12-10 — Banco de questões do ENEM no quiz
+- **Migration 034 — já rodada no Supabase de produção.** `questoes`
+  (leitura só das `publicada`), `questoes_gabarito` (RLS sem policy e
+  sem grant: o cliente NUNCA lê o gabarito), `respostas_questao` (o
+  aluno lê só as dele; escrita só por função).
+- `sortear_questoes(materia, quantidade, topico, com_imagem)`: primeiro
+  as nunca vistas, depois as erradas há mais de 1 dia, por último as
+  certas há mais de 30 dias. Sem imagem por padrão (a tela ainda não
+  mostra figura). `responder_questao` corrige no servidor e devolve a
+  resposta anterior se o mesmo toque chegar duas vezes em 1 minuto.
+- Quiz do web e do app: **banco primeiro, a IA completa o que faltar**
+  (`@mentor/core/bancoDeQuestoes`, `@mentor/api/QuestoesRepository`).
+  Questão do banco chega com `correta = -1` e `corrigidaNoServidor`; a
+  tela espera a correção antes de pintar certo ou errado. O banco
+  embutido segue como reserva sem rede no app. O simulado continua só
+  com IA.
+- Importadas 2.002 questões do ENEM 2009 a 2023 (projeto enem-api,
+  GPL-2.0), cerca de 1.230 sem imagem. Matéria e tópico vieram de um
+  classificador por palavra-chave; o que ficou incerto está como
+  `rascunho` (504 de Natureza e Humanas, 63 de Espanhol). 2011 não
+  entrou: a fonte repete ids. Texto de prova é de terceiros: revisar
+  o uso antes de divulgar.
+- 1.017 testes.
 
 ### 2026-11-26 (2) — Sagui corre de uma árvore para a outra
 - Pedido do dono: ao trocar de árvore (tarefa concluída ou toque em
