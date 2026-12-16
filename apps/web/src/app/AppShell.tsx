@@ -11,6 +11,7 @@ import { NotebookStudioModal } from '../features/overlays/NotebookStudioModal';
 import { FocusCompanion } from '../features/foco/FocusCompanion';
 import { DoomscrollGuard } from '../shared/ui/DoomscrollGuard';
 import { PageSkeleton } from '../shared/ui/Skeleton';
+import { Creditos } from '../shared/ui/Creditos';
 import { calcLevel } from '@mentor/core/utils';
 import { safeGet, safeSet } from '@mentor/core/safeStorage';
 import { travarRolagem } from '../shared/lib/scrollLock';
@@ -610,6 +611,11 @@ export function AppShell() {
             </div>
           )}
         </div>
+        {/* Dentro do <main>: herda a margem da barra lateral e o respiro da
+            barra inferior do celular, que cobririam um rodapé solto. O mb-16
+            no celular sobe o texto acima da Companhia de Foco, que flutua
+            logo acima da barra inferior e o cobria no fim da rolagem. */}
+        <Creditos className="pt-6 pb-0 mb-16 md:mb-0" />
       </main>
 
       {/* ============================================================

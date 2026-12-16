@@ -31,6 +31,7 @@ const PsicologoPage = lazy(() =>
 import { ParticleCanvas } from './features/atmo/ParticleCanvas';
 import { TrocarSenha } from './features/auth/TrocarSenha';
 import { Toast } from './shared/ui/Toast';
+import { Creditos } from './shared/ui/Creditos';
 import { ErrorBoundary } from './shared/ui/ErrorBoundary';
 import { OnboardingFlow } from './features/onboarding/OnboardingFlow';
 import { precisaOnboarding } from '@mentor/core/onboardingLocal';
@@ -238,6 +239,7 @@ export default function App() {
       <ErrorBoundary nome="login">
         <ParticleCanvas />
         <AuthPage />
+        <Creditos />
       </ErrorBoundary>
     );
   }
@@ -249,6 +251,7 @@ export default function App() {
     return (
       <ErrorBoundary nome="troca-senha">
         <TrocarSenha />
+        <Creditos />
         <Toast />
       </ErrorBoundary>
     );
@@ -262,6 +265,7 @@ export default function App() {
     return (
       <ErrorBoundary nome="onboarding">
         <OnboardingFlow />
+        <Creditos />
       </ErrorBoundary>
     );
   }
@@ -286,6 +290,7 @@ export default function App() {
               que o servidor nem deixa ele fazer. Cada um tem a sua. */}
           {userRole === 'teacher' ? <ProfessorPage /> : <EducatorPage />}
         </Suspense>
+        <Creditos />
         <Toast />
       </LazyMotion>
       </ErrorBoundary>
@@ -306,6 +311,7 @@ export default function App() {
         >
           <ParentPage />
         </Suspense>
+        <Creditos />
         <Toast />
       </LazyMotion>
       </ErrorBoundary>
@@ -331,6 +337,7 @@ export default function App() {
         >
           <PsicologoPage />
         </Suspense>
+        <Creditos />
         <Toast />
       </LazyMotion>
       </ErrorBoundary>

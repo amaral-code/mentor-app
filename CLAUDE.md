@@ -302,6 +302,14 @@ compatível com esse padrão.
 Registre aqui toda alteração relevante: rota nova, schema novo, componente
 principal, regra de permissão. Mais recente no topo.
 
+### 2026-12-16 — Créditos no rodapé
+- Pedido do dono: "Feito por Miguel Amaral e Daniel Otavio" no fim de
+  todas as telas do web (`shared/ui/Creditos.tsx`). Login, troca de
+  senha, primeiro acesso e os painéis de cada perfil recebem o rodapé em
+  `App.tsx`; a área do aluno, dentro do `<main>` do `AppShell` (fora dele
+  a barra lateral e a barra inferior cobririam o texto). No celular ele
+  sobe 4rem para não ficar atrás da Companhia de Foco. App nativo não tem.
+
 ### 2026-12-10 (2) — Questões com figura e as que estavam sem matéria
 - **Figuras no quiz.** As imagens das questões foram copiadas do enem.dev
   para o Storage do Supabase (bucket público `questoes`,
