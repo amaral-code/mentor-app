@@ -22,6 +22,7 @@ import { generatePlan, XP_PER_TASK } from '@mentor/core/plannerEngine';
 import { userRepository } from '@mentor/api/UserRepository';
 import { supabaseRepository } from '@mentor/api/SupabaseRepository';
 import { safeSet } from '@mentor/core/safeStorage';
+import { definirPerfilDaSessao } from '@mentor/core/perfilAprendizagem';
 import { calcLevel, getToday } from '@mentor/core/utils';
 
 interface AppState {
@@ -272,6 +273,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     // no MESMO dispositivo (laboratorio da escola) via os itens do anterior.
     void import('./storeStore').then((m) => m.useStoreStore.getState().limpar()).catch(() => {});
     void import('@mentor/api/rankingEngine').then((m) => m.limparCache?.()).catch(() => {});
+    // Perfil de aprendizagem (035): sai na hora, de forma síncrona, para a
+    // próxima chamada de IA no mesmo aparelho não levar o perfil de quem saiu.
+    definirPerfilDaSessao(null);
+    void import('./personalizacaoStore').then((m) => m.usePersonalizacaoStore.getState().limpar()).catch(() => {});
     set({
       session: null,
       isAuthenticated: false,

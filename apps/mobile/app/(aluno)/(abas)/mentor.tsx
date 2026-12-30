@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@mentor/state/appStore';
+import { usePersonalizacaoStore } from '@mentor/state/personalizacaoStore';
 import { buildContextGreeting, ultimaMateria } from '@mentor/core/contextMemory';
 import { safeGet, safeSet } from '@mentor/core/safeStorage';
 import { transcreverManuscrito } from '@mentor/api/ocrService';
@@ -66,6 +67,31 @@ function Bolha({ msg }: { msg: ChatMessage }) {
           </View>
         ) : null}
       </View>
+      {!doAluno && msg.text && msg.id !== 'parcial' && !msg.id.startsWith('saudacao_') ? <VotoResposta id={msg.id} texto={msg.text} /> : null}
+    </View>
+  );
+}
+
+/**
+ * Botões útil / não útil (035). Ficam FORA da bolha: ela é um elemento
+ * acessível só, e botão lá dentro não recebe foco do leitor de tela.
+ */
+function VotoResposta({ id, texto }: { id: string; texto: string }) {
+  const voto = usePersonalizacaoStore((s) => s.votos[id]);
+  const disponivel = usePersonalizacaoStore((s) => s.dados !== null);
+  if (!disponivel) return null;
+  const votar = async (util: boolean) => {
+    const ok = await usePersonalizacaoStore.getState().avaliar(id, texto, util);
+    if (!ok) useAppStore.getState().setToast('Não deu para registrar sua avaliação agora.', 'error');
+  };
+  return (
+    <View style={estilos.votos} accessibilityRole="toolbar" accessibilityLabel="Avalie esta resposta">
+      <Pressable onPress={() => void votar(true)} accessibilityRole="button" accessibilityLabel="Resposta útil" accessibilityState={{ selected: voto === true }} style={estilos.voto} hitSlop={6}>
+        <Ionicons name={voto === true ? 'thumbs-up' : 'thumbs-up-outline'} size={18} color={voto === true ? cor.esmeralda600 : cor.cinza400} />
+      </Pressable>
+      <Pressable onPress={() => void votar(false)} accessibilityRole="button" accessibilityLabel="Resposta não útil" accessibilityState={{ selected: voto === false }} style={estilos.voto} hitSlop={6}>
+        <Ionicons name={voto === false ? 'thumbs-down' : 'thumbs-down-outline'} size={18} color={voto === false ? cor.vermelho600 : cor.cinza400} />
+      </Pressable>
     </View>
   );
 }
@@ -289,7 +315,9 @@ const estilos = StyleSheet.create({
   aba: { minHeight: 40, paddingHorizontal: 14, borderRadius: raio.pilula, borderWidth: 2, borderColor: cor.cinza200, justifyContent: 'center' },
   abaAtiva: { backgroundColor: cor.ceu600, borderColor: cor.ceu600 },
   conversa: { alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 10 },
-  linhaBolha: { flexDirection: 'row' },
+  linhaBolha: { flexDirection: 'row', flexWrap: 'wrap' },
+  votos: { flexDirection: 'row', gap: 4, width: '100%', marginTop: 2 },
+  voto: { width: ALVO_TOQUE, height: ALVO_TOQUE, alignItems: 'center', justifyContent: 'center' },
   bolha: { maxWidth: '88%', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10 },
   bolhaAluno: { backgroundColor: cor.azul600, borderBottomRightRadius: 6 },
   bolhaMentor: { backgroundColor: cor.branco, borderWidth: 2, borderColor: cor.cinza200, borderBottomLeftRadius: 6 },

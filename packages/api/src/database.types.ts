@@ -147,6 +147,30 @@ export type Database = {
         }
         Relationships: []
       }
+      avaliacoes_mentor: {
+        Row: {
+          user_id: string
+          mensagem_id: string
+          util: boolean
+          formato: string
+          criado_em: string
+        }
+        Insert: {
+          user_id: string
+          mensagem_id: string
+          util: boolean
+          formato: string
+          criado_em?: string
+        }
+        Update: {
+          user_id?: string
+          mensagem_id?: string
+          util?: boolean
+          formato?: string
+          criado_em?: string
+        }
+        Relationships: []
+      }
       avaliacoes_psicologo: {
         Row: {
           id: string
@@ -411,6 +435,36 @@ export type Database = {
         }
         Relationships: []
       }
+      dominio_topico: {
+        Row: {
+          user_id: string
+          materia: string
+          topico: string
+          p_dominio: number
+          respostas: number
+          acertos: number
+          atualizado_em: string
+        }
+        Insert: {
+          user_id: string
+          materia: string
+          topico: string
+          p_dominio?: number
+          respostas?: number
+          acertos?: number
+          atualizado_em?: string
+        }
+        Update: {
+          user_id?: string
+          materia?: string
+          topico?: string
+          p_dominio?: number
+          respostas?: number
+          acertos?: number
+          atualizado_em?: string
+        }
+        Relationships: []
+      }
       escolas: {
         Row: {
           id: string
@@ -435,6 +489,27 @@ export type Database = {
           cor?: string | null
           criado_em?: string
           codigo_instituicao?: string | null
+        }
+        Relationships: []
+      }
+      experimentos: {
+        Row: {
+          nome: string
+          percentual: number
+          inicio: string
+          fim: string
+        }
+        Insert: {
+          nome: string
+          percentual: number
+          inicio: string
+          fim: string
+        }
+        Update: {
+          nome?: string
+          percentual?: number
+          inicio?: string
+          fim?: string
         }
         Relationships: []
       }
@@ -1110,6 +1185,48 @@ export type Database = {
         }
         Relationships: []
       }
+      preferencias_personalizacao: {
+        Row: {
+          user_id: string
+          ligada: boolean
+          atualizado_em: string
+        }
+        Insert: {
+          user_id: string
+          ligada?: boolean
+          atualizado_em?: string
+        }
+        Update: {
+          user_id?: string
+          ligada?: boolean
+          atualizado_em?: string
+        }
+        Relationships: []
+      }
+      proficiencia_materia: {
+        Row: {
+          user_id: string
+          materia: string
+          theta: number
+          respostas: number
+          atualizado_em: string
+        }
+        Insert: {
+          user_id: string
+          materia: string
+          theta?: number
+          respostas?: number
+          atualizado_em?: string
+        }
+        Update: {
+          user_id?: string
+          materia?: string
+          theta?: number
+          respostas?: number
+          atualizado_em?: string
+        }
+        Relationships: []
+      }
       progresso_audio: {
         Row: {
           user_id: string
@@ -1299,6 +1416,8 @@ export type Database = {
           dificuldade: string
           status: string
           criado_em: string
+          dificuldade_elo: number
+          respostas_elo: number
         }
         Insert: {
           id: string
@@ -1317,6 +1436,8 @@ export type Database = {
           dificuldade?: string
           status?: string
           criado_em?: string
+          dificuldade_elo?: number
+          respostas_elo?: number
         }
         Update: {
           id?: string
@@ -1335,6 +1456,8 @@ export type Database = {
           dificuldade?: string
           status?: string
           criado_em?: string
+          dificuldade_elo?: number
+          respostas_elo?: number
         }
         Relationships: []
       }
@@ -1557,6 +1680,8 @@ export type Database = {
           acertou: boolean
           tempo_segundos: number
           criado_em: string
+          acerto_esperado: number | null
+          dominio_antes: number | null
         }
         Insert: {
           id?: number
@@ -1566,6 +1691,8 @@ export type Database = {
           acertou: boolean
           tempo_segundos?: number
           criado_em?: string
+          acerto_esperado?: number | null
+          dominio_antes?: number | null
         }
         Update: {
           id?: number
@@ -1575,6 +1702,8 @@ export type Database = {
           acertou?: boolean
           tempo_segundos?: number
           criado_em?: string
+          acerto_esperado?: number | null
+          dominio_antes?: number | null
         }
         Relationships: []
       }
@@ -1894,6 +2023,50 @@ export type Database = {
       }
     }
     Functions: {
+      _dominio_apos: {
+        Args: {
+          p: number
+          p_acertou: boolean
+          p_esperado: number
+          p_tempo: number
+        }
+        Returns: number
+      }
+      _fator_k: {
+        Args: {
+          p_n: number
+        }
+        Returns: number
+      }
+      _grupo_personalizacao: {
+        Args: {
+          p_user: string
+        }
+        Returns: string
+      }
+      _personalizacao_ativa: {
+        Args: {
+          p_user: string
+        }
+        Returns: boolean
+      }
+      _prob_acerto: {
+        Args: {
+          p_theta: number
+          p_d: number
+        }
+        Returns: number
+      }
+      _registrar_aprendizado: {
+        Args: {
+          p_user: string
+          p_questao: string
+          p_acertou: boolean
+          p_tempo: number
+          p_resposta: number
+        }
+        Returns: undefined
+      }
       agendar_consulta: {
         Args: {
           p_psicologo: string
@@ -1902,6 +2075,10 @@ export type Database = {
           p_alerta?: string
         }
         Returns: Database["public"]["Tables"]["agendamentos"]["Row"]
+      }
+      apagar_meu_perfil_aprendizagem: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
       }
       atende_paciente: {
         Args: {
@@ -1935,6 +2112,14 @@ export type Database = {
           p_agendamento: string
           p_nota: number
           p_comentario?: string
+        }
+        Returns: undefined
+      }
+      avaliar_resposta_mentor: {
+        Args: {
+          p_mensagem: string
+          p_util: boolean
+          p_formato: string
         }
         Returns: undefined
       }
@@ -2011,6 +2196,12 @@ export type Database = {
           moedas_creditadas: number
           minutos: number
         }[]
+      }
+      definir_personalizacao: {
+        Args: {
+          p_ligada: boolean
+        }
+        Returns: boolean
       }
       docentes_da_escola: {
         Args: Record<PropertyKey, never>
@@ -2224,6 +2415,10 @@ export type Database = {
       minha_escola_id: {
         Args: Record<PropertyKey, never>
         Returns: string
+      }
+      minha_personalizacao: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       minha_turma_id: {
         Args: Record<PropertyKey, never>

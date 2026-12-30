@@ -37,6 +37,8 @@ export interface OpcoesPromptChat {
   materiaRecente?: string;
   /** Toggle Explicativo/Comunicativo da barra de entrada. */
   modoResposta?: string;
+  /** Campos do perfil de aprendizagem (035); o servidor valida cada um. */
+  perfil?: unknown;
 }
 
 export declare const MODOS_CHAT: ModoChat[];
@@ -49,6 +51,7 @@ export declare function modoRespostaValido(id?: string): boolean;
 export declare function faixaHoraria(hora?: number): 'madrugada' | 'noite' | 'dia';
 export declare function tomDoTurno(hora?: number): string;
 export declare function montarSystemInstructionChat(opcoes?: OpcoesPromptChat): string;
+export declare function instrucaoDoPerfilChat(perfil: unknown): string | null;
 export declare function limparTextoLivre(valor: unknown, max?: number): string;
 export declare function ferramentasDeBusca(modelo?: string): Record<string, unknown>[];
 export declare function extrairFontes(resposta: unknown): ResultadoGrounding;

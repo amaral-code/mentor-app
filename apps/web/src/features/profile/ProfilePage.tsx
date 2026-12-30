@@ -7,6 +7,7 @@ import { supabaseRepository } from '@mentor/api/SupabaseRepository';
 import { calcLevel } from '@mentor/core/utils';
 import { AcessibilidadePanel } from '../../shared/ui/AcessibilidadePanel';
 import { SecaoResponsaveis } from './SecaoResponsaveis';
+import { SecaoPersonalizacao } from './SecaoPersonalizacao';
 import { AcessoPsicologo } from '../psicologia/AcessoPsicologo';
 import { AvisoMensagens } from '../psicologia/AvisoMensagens';
 import { hasProxy, testGeneration, getAIProviderInfo } from '@mentor/core/aiService';
@@ -191,6 +192,8 @@ export function ProfilePage() {
           </div>
         </div>
       </div>
+
+      <SecaoPersonalizacao />
 
       <SecaoResponsaveis />
 

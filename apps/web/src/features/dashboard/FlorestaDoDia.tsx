@@ -57,6 +57,8 @@ import {
   responder,
   type Rodada,
 } from '@mentor/core/missaoDaArvore';
+import { materiaDaOrdem } from '@mentor/core/planoPelaMeta';
+import { ordemDaMissaoDoAluno, usePersonalizacaoStore } from '@mentor/state/personalizacaoStore';
 
 /*
  * Floresta do dia: no lugar das bolinhas do Duolingo, uma árvore por
@@ -781,7 +783,11 @@ export function FlorestaDoDia({
   /* Matéria de cada árvore: as que o aluno mais erra vêm primeiro. */
   const quizResults = useAppStore((st) => st.quizResults);
   const historico = useMemo(() => acertoPorMateria(quizResults), [quizResults]);
-  const materiaDe = (indice: number) => materiaDaArvore(indice, historico);
+  /* Com a personalização (035), a ordem vem da meta: peso da área no curso
+     vezes a lacuna, apertando perto da prova. Sem ela, a regra antiga. */
+  const dadosPersonalizacao = usePersonalizacaoStore((st) => st.dados);
+  const ordemPelaMeta = useMemo(() => ordemDaMissaoDoAluno(dadosPersonalizacao, historico), [dadosPersonalizacao, historico]);
+  const materiaDe = (indice: number) => (ordemPelaMeta ? materiaDaOrdem(indice, ordemPelaMeta) : materiaDaArvore(indice, historico));
   const total = floresta.arvores.length;
   /* Árvore escolhida pelo toque; sem escolha, o sagui fica na primeira aberta. */
   const [escolhida, setEscolhida] = useState<number | null>(null);

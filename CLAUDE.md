@@ -11,7 +11,7 @@ Monorepo (npm workspaces + Turborepo). Rode tudo da raiz:
 ```bash
 npm run dev      # app web na porta 5180 (já inclui o back-end /api)
 npm run build    # turbo: tsc -b && vite build do @mentor/web
-npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 1.022 testes
+npm test         # turbo (vitest de cada workspace) + testes da raiz (worker e migrations): 1.069 testes
 npm run lint     # oxlint (barra APIs de navegador em packages/*)
 npm run typecheck       # turbo: tsc em todos os workspaces
 npm run gen:types       # regera os tipos do banco a partir das migrations
@@ -301,6 +301,44 @@ compatível com esse padrão.
 
 Registre aqui toda alteração relevante: rota nova, schema novo, componente
 principal, regra de permissão. Mais recente no topo.
+
+### 2026-12-30 — Personalização: mapa do que o aluno sabe, plano pela meta e jeito de falar
+- Proposta aprovada pelo dono (doc "Machine learning no Midnight Mentor").
+  **Sem modelo treinado**: estatística simples, testada, no banco e no core.
+- **Migration 035 — rodar no Supabase depois da 034.**
+  `proficiencia_materia` (Elo por matéria), `dominio_topico` (knowledge
+  tracing bayesiano por tópico), `questoes.dificuldade_elo` (dificuldade
+  medida pelas respostas; gatilho põe a de partida pelo rótulo).
+  **Gravados só dentro de `responder_questao`**: o cliente lê, nunca
+  escreve. As fórmulas são espelho de `@mentor/core/dominio`; o teste de
+  migração prova que SQL e TS dão o mesmo número. Mude os dois juntos.
+- `sortear_questoes` mistura tópicos fracos, revisão e novas (50/30/20),
+  na faixa de acerto esperado de 60% a 80%. Só com 10+ respostas na
+  matéria; antes disso, e com a personalização desligada, é o sorteio da 034.
+- **Grupo de comparação**: 10% dos alunos (hash do id), sem personalização
+  por 28 dias a partir da aplicação da 035 (`experimentos`). O mapa é
+  gravado para todos. Resultado por grupo:
+  `supabase/migrations/verificacao/resultado_personalizacao.sql`
+  (usa `respostas_questao.acerto_esperado` e `dominio_antes`).
+- **Plano pela meta** (`@mentor/core/planoPelaMeta`): a Floresta do dia
+  ordena as matérias por peso da área no curso ^ urgência × lacuna.
+  **A tabela de pesos por curso está DESLIGADA** (`PESOS_REVISADOS =
+  false`) até um professor revisar: decisão do dono. Até lá só lacuna e
+  dias até a prova contam.
+- **Perfil de aprendizagem** (`@mentor/core/perfilAprendizagem`): formato
+  preferido (votos útil / não útil), turno, duração de sessão, curso e
+  dias até a prova. Entra em toda chamada de IA: em `sendToAI` pelo
+  `comRegraDeEscrita`, e no chat do Mentor como CAMPOS validados no
+  servidor (`instrucaoDoPerfilChat`), nunca texto livre do cliente. Há
+  teste comparando o texto dos dois caminhos.
+- **Não entra no perfil**: nome, e-mail, escola, conversa, caderno,
+  humor, índice de cansaço. Pais, professores e escola não leem nada disto.
+- Telas: botões útil / não útil nas respostas do Mentor (web e app);
+  "O que o Mentor sabe sobre mim" no Perfil do web e em Mais › Sobre mim
+  no app, com desligar e apagar. Textos em `montarTelaPersonalizacao`.
+- `@mentor/state/personalizacaoStore` carrega no login; o logout limpa o
+  perfil da sessão de forma síncrona (aparelho dividido).
+- 1.069 testes.
 
 ### 2026-12-10 (2) — Questões com figura e as que estavam sem matéria
 - **Figuras no quiz.** As imagens das questões foram copiadas do enem.dev
@@ -784,6 +822,11 @@ principal, regra de permissão. Mais recente no topo.
   revividas; safe-area no notch; zoom por pinça liberado.
 
 ## Pendências conhecidas
+
+- **Personalização (035)**: a tabela de pesos por curso
+  (`packages/core/src/planoPelaMeta.ts`) precisa de revisão de professor
+  antes de `PESOS_REVISADOS = true`. No fim das 4 semanas, rodar
+  `verificacao/resultado_personalizacao.sql` e decidir com o dono.
 
 - **App nativo nunca rodou num aparelho**: o FocusShield (Kotlin/Swift),
   o áudio em segundo plano e a câmera precisam de um development build

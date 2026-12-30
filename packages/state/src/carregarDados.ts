@@ -11,6 +11,7 @@
 import { useAppStore } from './appStore';
 import { useStoreStore } from './storeStore';
 import { useBemEstarStore } from './bemEstarStore';
+import { usePersonalizacaoStore } from './personalizacaoStore';
 import { supabaseRepository } from '@mentor/api/SupabaseRepository';
 import { hidratarCache } from '@mentor/api/rankingEngine';
 import { safeGet } from '@mentor/core/safeStorage';
@@ -64,6 +65,9 @@ export async function carregarDadosDoUsuario(): Promise<void> {
   // Telemetria, carteira de foco, revisões e relatórios do bem-estar.
   // Fora do allSettled porque nenhuma tela do boot depende deles.
   void useBemEstarStore.getState().carregarTudo();
+  // Mapa do que o aluno sabe e perfil de aprendizagem (035). Também fora:
+  // sem ele a IA só fala como antes da personalização.
+  void usePersonalizacaoStore.getState().carregar();
   hidratarCache({ escolas, turmas });
 
   if (gam) app().updateGamification(gam);

@@ -1,5 +1,7 @@
 import { memo, type RefObject } from 'react';
-import { BadgeCheck, Bookmark, Lightbulb, Link2, TriangleAlert } from 'lucide-react';
+import { BadgeCheck, Bookmark, Lightbulb, Link2, ThumbsDown, ThumbsUp, TriangleAlert } from 'lucide-react';
+import { usePersonalizacaoStore } from '@mentor/state/personalizacaoStore';
+import { useAppStore } from '@mentor/state/appStore';
 import type { ChatMessage } from '@mentor/core/types';
 import { TextoFormatado } from '../../../shared/ui/TextoFormatado';
 
@@ -15,6 +17,33 @@ interface ChatMessagesProps {
   onSaveNota: (msg: ChatMessage) => void;
   hoveredId: string | null;
   onHover: (id: string | null) => void;
+}
+
+/**
+ * Botões útil / não útil (035). Cada um assina só o próprio voto na store,
+ * então a lista memorizada não re-renderiza ao votar. Sem dados da
+ * personalização (sem login ou sem banco), os botões não aparecem.
+ */
+function VotoResposta({ id, texto }: { id: string; texto: string }) {
+  const voto = usePersonalizacaoStore((s) => s.votos[id]);
+  const disponivel = usePersonalizacaoStore((s) => s.dados !== null);
+  if (!disponivel) return null;
+  const votar = async (util: boolean) => {
+    const ok = await usePersonalizacaoStore.getState().avaliar(id, texto, util);
+    if (!ok) useAppStore.getState().setToast('Não deu para registrar sua avaliação agora.', 'error');
+  };
+  const estilo = (ativo: boolean, cor: string) =>
+    `p-1 -m-1 rounded transition-colors focus-visible:ring-2 focus-visible:ring-ceu-500 ${ativo ? cor : 'text-slate-400 hover:text-slate-600'}`;
+  return (
+    <span className="flex items-center gap-3" role="group" aria-label="Avalie esta resposta">
+      <button type="button" onClick={() => void votar(true)} aria-pressed={voto === true} aria-label="Resposta útil" title="Útil" className={estilo(voto === true, 'text-emerald-600')}>
+        <ThumbsUp size={14} />
+      </button>
+      <button type="button" onClick={() => void votar(false)} aria-pressed={voto === false} aria-label="Resposta não útil" title="Não foi útil" className={estilo(voto === false, 'text-rose-600')}>
+        <ThumbsDown size={14} />
+      </button>
+    </span>
+  );
 }
 
 function formatarHora(ts: number) {
@@ -145,7 +174,8 @@ export const ChatMessages = memo(function ChatMessages({
                   )}
                 </div>
               )}
-              <div className="flex items-center justify-end mt-2">
+              <div className="flex items-center justify-end gap-3 mt-2">
+                {msg.text && <VotoResposta id={msg.id} texto={msg.text} />}
                 <button
                   onClick={() => onSaveNota(msg)}
                   title="Salvar no Caderno"

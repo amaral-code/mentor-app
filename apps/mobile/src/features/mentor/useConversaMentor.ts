@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { perfilParaEnvio } from '@mentor/core/perfilAprendizagem';
 import { useAppStore } from '@mentor/state/appStore';
 import { transmitirChat } from '@mentor/core/chatStream';
 import { DEEPSEEK_TIMEOUT_MS, isCancelamentoUsuario, modeloAtual, provedorAtual, sinalComTimeout } from '@mentor/core/aiProvider';
@@ -95,6 +96,8 @@ export function useConversaMentor({ modo, personaId, modoResposta, materiaRecent
             horaLocal: new Date().getHours(),
             materiaRecente: materiaRecente ?? undefined,
             modoResposta,
+            // Perfil de aprendizagem (035): só campos; o servidor monta o texto.
+            perfil: perfilParaEnvio(),
           },
           aoParcial: setParcial,
         });

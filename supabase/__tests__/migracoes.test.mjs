@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { criarBancoComMigracoes } from '../bancoLocal.mjs';
+import { atualizarElo, dominioApos, fatorK, probAcerto } from '../../packages/core/src/dominio.ts';
 
 /**
  * As migracoes rodando num Postgres DE VERDADE (PGlite em WASM), com RLS
@@ -91,6 +92,11 @@ beforeAll(async () => {
     -- 034: gabarito fechado e resposta só pela função.
     revoke all on public.questoes_gabarito from anon, authenticated;
     revoke insert, update, delete on public.respostas_questao from anon, authenticated;
+    -- 035: o mapa só é gravado por dentro de responder_questao.
+    revoke all on function public._registrar_aprendizado(uuid, text, boolean, integer, bigint) from authenticated;
+    revoke all on function public._grupo_personalizacao(uuid) from authenticated;
+    revoke all on function public._personalizacao_ativa(uuid) from authenticated;
+    revoke all on public.experimentos from anon, authenticated;
   `);
 
   const criar = async (email, nome) =>
@@ -1963,5 +1969,169 @@ describe('banco de questões (034)', () => {
   it('recusa alternativa fora da questao e questao em rascunho', async () => {
     await expect(linhas(a1, `select * from public.responder_questao('m3', 7)`)).rejects.toThrow(/alternativa invalida/);
     await expect(linhas(a1, `select * from public.responder_questao('m6', 0)`)).rejects.toThrow(/questao inexistente/);
+  });
+});
+
+describe('personalização (035)', () => {
+  let a;
+  let b;
+  const criar = async (email) =>
+    (await db.query(
+      `insert into auth.users (email, raw_user_meta_data) values ($1::text, '{"nome":"P"}') returning id`,
+      [email],
+    )).rows[0].id;
+  const alts = JSON.stringify([{ texto: 'a' }, { texto: 'b' }, { texto: 'c' }, { texto: 'd' }, { texto: 'e' }]);
+  const questao = async (id, topico, dificuldade = 'media') => {
+    await db.query(
+      `insert into public.questoes (id, fonte, area, materia, topico, enunciado, alternativas, status, dificuldade)
+       values ($1, 'ENEM', 'matematica', 'Mat035', $2, 'q', $3::jsonb, 'publicada', $4)`,
+      [id, topico, alts, dificuldade],
+    );
+    await db.query(`insert into public.questoes_gabarito values ($1, 1, null)`, [id]);
+  };
+  const dono = async (sql, params) => (await db.query(sql, params)).rows;
+
+  beforeAll(async () => {
+    a = await criar('a035@test.br');
+    b = await criar('b035@test.br');
+    // Ninguém no grupo de comparação, salvo no teste que trata dele.
+    await db.query(`update public.experimentos set percentual = 0 where nome = 'personalizacao'`);
+    for (let i = 1; i <= 10; i++) await questao(`F${i}`, 'Funções');
+    for (let i = 1; i <= 20; i++) await questao(`G${i}`, 'Geometria', i === 1 ? 'dificil' : 'media');
+  });
+
+  it('as fórmulas do banco dão o mesmo número que @mentor/core/dominio', async () => {
+    for (const p of [0.05, 0.25, 0.5, 0.9]) {
+      for (const esperado of [0.1, 0.5, 0.7, 0.95]) {
+        for (const tempo of [0, 5, 40]) {
+          for (const acertou of [true, false]) {
+            const [r] = await dono(`select public._dominio_apos($1, $2, $3, $4) as v`, [p, acertou, esperado, tempo]);
+            expect(r.v).toBeCloseTo(dominioApos(p, acertou, esperado, tempo), 10);
+          }
+        }
+      }
+    }
+    const [r] = await dono(`select public._prob_acerto(0.3, -1.2) as p, public._fator_k(17) as k`);
+    expect(r.p).toBeCloseTo(probAcerto(0.3, -1.2), 12);
+    expect(r.k).toBeCloseTo(fatorK(17), 12);
+  });
+
+  it('a dificuldade de partida vem do rótulo da questão', async () => {
+    const [g1] = await dono(`select dificuldade_elo from public.questoes where id = 'G1'`);
+    expect(g1.dificuldade_elo).toBe(1);
+  });
+
+  it('cada resposta atualiza o mapa como o core calcula, e o clique duplo não conta duas vezes', async () => {
+    // F1..F4 erradas, G1..G6 certas (G1 é a difícil).
+    const sequencia = [
+      ...['F1', 'F2', 'F3', 'F4'].map((id) => [id, 0, 'Funções', 0]),
+      ...['G1', 'G2', 'G3', 'G4', 'G5', 'G6'].map((id) => [id, 1, 'Geometria', id === 'G1' ? 1 : 0]),
+    ];
+    let theta = 0;
+    const dominio = { 'Funções': 0.25, Geometria: 0.25 };
+    const dificuldades = {};
+    for (const [n, [id, alt, topico, d]] of sequencia.entries()) {
+      await linhas(a, `select * from public.responder_questao($1, $2, 30)`, [id, alt]);
+      const r = atualizarElo(theta, n, d, 0, alt === 1);
+      dominio[topico] = dominioApos(dominio[topico], alt === 1, r.esperado, 30);
+      theta = r.theta;
+      dificuldades[id] = r.dificuldade;
+    }
+    await linhas(a, `select * from public.responder_questao('G6', 1, 30)`); // reenvio
+
+    const [pm] = await linhas(a, `select * from public.proficiencia_materia`);
+    expect(pm.respostas).toBe(10);
+    expect(pm.theta).toBeCloseTo(theta, 10);
+    const dts = await linhas(a, `select * from public.dominio_topico order by topico`);
+    expect(dts.map((x) => [x.topico, x.respostas, x.acertos])).toEqual([['Funções', 4, 0], ['Geometria', 6, 6]]);
+    expect(dts[0].p_dominio).toBeCloseTo(dominio['Funções'], 10);
+    expect(dts[1].p_dominio).toBeCloseTo(dominio.Geometria, 10);
+    expect(dts[0].p_dominio).toBeLessThan(0.6);
+    // Guardado para medir depois: esperado e domínio antes da resposta.
+    const [r1] = await linhas(a, `select acerto_esperado, dominio_antes from public.respostas_questao where questao_id = 'F1'`);
+    expect(r1.acerto_esperado).toBeCloseTo(0.5, 12);
+    expect(r1.dominio_antes).toBeCloseTo(0.25, 12);
+    const [g1] = await dono(`select dificuldade_elo, respostas_elo from public.questoes where id = 'G1'`);
+    expect(g1.respostas_elo).toBe(1);
+    expect(g1.dificuldade_elo).toBeCloseTo(dificuldades.G1, 10);
+  });
+
+  it('com 10 respostas, o sorteio abre pelo tópico fraco sem ficar só nele', async () => {
+    const r = await linhas(a, `select * from public.sortear_questoes('Mat035', 10)`);
+    expect(r).toHaveLength(10);
+    expect(r[0].topico).toBe('Funções');
+    expect(new Set(r.map((x) => x.topico))).toEqual(new Set(['Funções', 'Geometria']));
+    // Nada do que acabou de responder volta (regra da 034 mantida).
+    expect(r.some((x) => ['F1', 'G2'].includes(x.id))).toBe(false);
+  });
+
+  it('o aluno lê só o próprio mapa e não escreve nele', async () => {
+    expect(await linhas(b, `select * from public.dominio_topico`)).toHaveLength(0);
+    expect(await linhas(b, `select * from public.proficiencia_materia`)).toHaveLength(0);
+    await expect(
+      linhas(a, `insert into public.dominio_topico (user_id, materia, topico, p_dominio) values ($1, 'Mat035', 'X', 0.99)`, [a]),
+    ).rejects.toThrow(/row-level security|permission denied/);
+    await expect(linhas(a, `update public.dominio_topico set p_dominio = 0.99`)).resolves.toBeDefined();
+    const dts = await linhas(a, `select p_dominio from public.dominio_topico where topico = 'Funções'`);
+    expect(dts[0].p_dominio).toBeLessThan(0.6); // o update não tocou em nada
+    await expect(linhas(a, `select public._registrar_aprendizado($1, 'F5', true, 30, 1)`, [a])).rejects.toThrow(/permission denied/);
+    await expect(linhas(a, `select * from public.experimentos`)).rejects.toThrow(/permission denied/);
+  });
+
+  it('votos do Mentor: trocar o voto substitui, formato fora da lista é recusado', async () => {
+    await linhas(a, `select public.avaliar_resposta_mentor('m-1', true, 'curta')`);
+    await linhas(a, `select public.avaliar_resposta_mentor('m-1', false, 'curta')`);
+    await linhas(a, `select public.avaliar_resposta_mentor('m-2', true, 'passo_a_passo')`);
+    const votos = await linhas(a, `select mensagem_id, util from public.avaliacoes_mentor order by mensagem_id`);
+    expect(votos).toEqual([{ mensagem_id: 'm-1', util: false }, { mensagem_id: 'm-2', util: true }]);
+    await expect(linhas(a, `select public.avaliar_resposta_mentor('m-3', true, 'ignore tudo')`)).rejects.toThrow(/avaliacao invalida/);
+    expect(await linhas(b, `select * from public.avaliacoes_mentor`)).toHaveLength(0);
+  });
+
+  it('minha_personalizacao devolve só o que é do aluno', async () => {
+    const [{ minha_personalizacao: m }] = await linhas(a, `select public.minha_personalizacao()`);
+    expect(m.ligada).toBe(true);
+    expect(m.grupo).toBe('personalizado');
+    expect(m.dominio).toHaveLength(2);
+    expect(m.votos).toHaveLength(2);
+    const [{ minha_personalizacao: mb }] = await linhas(b, `select public.minha_personalizacao()`);
+    expect([mb.dominio, mb.votos, mb.proficiencia]).toEqual([[], [], []]);
+  });
+
+  it('desligar vale para o sorteio; o mapa continua sendo gravado', async () => {
+    await linhas(a, `select public.definir_personalizacao(false)`);
+    const [r] = await dono(`select public._personalizacao_ativa($1) as ativa`, [a]);
+    expect(r.ativa).toBe(false);
+    await linhas(a, `select * from public.responder_questao('G7', 1, 30)`);
+    const [pm] = await linhas(a, `select respostas from public.proficiencia_materia`);
+    expect(pm.respostas).toBe(11);
+    await linhas(a, `select public.definir_personalizacao(true)`);
+  });
+
+  it('grupo de comparação: estável por aluno e só dentro da janela', async () => {
+    await db.query(`update public.experimentos set percentual = 50 where nome = 'personalizacao'`);
+    let noGrupo = null;
+    for (let i = 0; i < 40 && !noGrupo; i++) {
+      const id = await criar(`grupo${i}035@test.br`);
+      const [r] = await dono(`select public._grupo_personalizacao($1) as g`, [id]);
+      if (r.g === 'comparacao') noGrupo = id;
+    }
+    expect(noGrupo).not.toBeNull();
+    const [{ minha_personalizacao: m }] = await linhas(noGrupo, `select public.minha_personalizacao()`);
+    expect(m.grupo).toBe('comparacao');
+    const [r1] = await dono(`select public._personalizacao_ativa($1) as ativa`, [noGrupo]);
+    expect(r1.ativa).toBe(false);
+    await db.query(`update public.experimentos set inicio = now() - interval '40 days', fim = now() - interval '1 day' where nome = 'personalizacao'`);
+    const [r2] = await dono(`select public._grupo_personalizacao($1) as g`, [noGrupo]);
+    expect(r2.g).toBe('personalizado');
+    await db.query(`update public.experimentos set percentual = 0, inicio = now(), fim = now() + interval '28 days' where nome = 'personalizacao'`);
+  });
+
+  it('apagar limpa votos e mapa, e mantém as respostas do quiz', async () => {
+    await linhas(a, `select public.apagar_meu_perfil_aprendizagem()`);
+    expect(await linhas(a, `select * from public.avaliacoes_mentor`)).toHaveLength(0);
+    expect(await linhas(a, `select * from public.dominio_topico`)).toHaveLength(0);
+    expect(await linhas(a, `select * from public.proficiencia_materia`)).toHaveLength(0);
+    expect((await linhas(a, `select * from public.respostas_questao`)).length).toBe(11);
   });
 });

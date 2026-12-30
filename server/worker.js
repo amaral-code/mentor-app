@@ -1277,6 +1277,8 @@ export default {
               nomeAluno: limparTextoLivre(corpo.nomeAluno),
               materiaRecente: limparTextoLivre(corpo.materiaRecente),
               modoResposta,
+              // Perfil de aprendizagem (035): só campos, validados em instrucaoDoPerfilChat.
+              perfil: corpo.perfil,
             }),
           },
         ],

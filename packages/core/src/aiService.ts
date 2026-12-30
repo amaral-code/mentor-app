@@ -30,6 +30,7 @@ import {
   wrapAsGeminiResponse,
 } from './aiProvider';
 import { aiProxyToken, destinoBackendIA, temBackendIA, urlBackendIA } from './runtimeConfig';
+import { instrucaoDoPerfil, perfilDaSessao } from './perfilAprendizagem';
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
 const MAX_RETRIES = 3;
@@ -161,12 +162,20 @@ async function fetchViaWorker(url: string, init: RequestInit, signal?: AbortSign
 const REGRA_PONTUACAO =
   'PONTUAÇÃO (obrigatório): nunca use travessão (—), meia-risca (–) nem hífen solto para separar ideias. Use vírgula, dois-pontos ou ponto final.';
 
-/** Acrescenta a regra sem apagar a instrucao que o chamador montou. */
-function comRegraDeEscrita<T extends { systemInstruction?: { parts: { text: string }[] } }>(body: T): T {
+/**
+ * Acrescenta a regra sem apagar a instrucao que o chamador montou.
+ *
+ * O perfil de aprendizagem (035) entra no mesmo ponto, pelo mesmo motivo:
+ * sao mais de dez chamadas, e a proxima nasceria sem ele. Sem aluno logado,
+ * com a personalizacao desligada ou no grupo de comparacao, o perfil da
+ * sessao e null e nada muda.
+ */
+export function comRegraDeEscrita<T extends { systemInstruction?: { parts: { text: string }[] } }>(body: T): T {
   const partes = body.systemInstruction?.parts ?? [];
+  const perfil = instrucaoDoPerfil(perfilDaSessao());
   return {
     ...body,
-    systemInstruction: { parts: [...partes, { text: REGRA_PONTUACAO }] },
+    systemInstruction: { parts: [...partes, ...(perfil ? [{ text: perfil }] : []), { text: REGRA_PONTUACAO }] },
   };
 }
 

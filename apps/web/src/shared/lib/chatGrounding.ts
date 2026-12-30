@@ -34,6 +34,7 @@ export type ModoChatId = ModoChat['id'];
  * sem fontes - e a interface nao mostra badge de fonte nenhuma.
  */
 
+import { perfilParaEnvio } from '@mentor/core/perfilAprendizagem';
 import {
   DEEPSEEK_DEV_PROXY_PATH,
   DEEPSEEK_TIMEOUT_MS,
@@ -114,6 +115,8 @@ async function pelaApi(ctx: ContextoChat): Promise<RespostaChat> {
       nomeAluno: ctx.nomeAluno,
       materiaRecente: ctx.materiaRecente,
       modoResposta: ctx.modoResposta,
+      // Perfil de aprendizagem (035): só campos; o servidor monta o texto.
+      perfil: perfilParaEnvio(),
     }),
   });
 
@@ -148,6 +151,7 @@ async function direto(ctx: ContextoChat): Promise<RespostaChat> {
     nomeAluno: ctx.nomeAluno,
     materiaRecente: ctx.materiaRecente,
     modoResposta: ctx.modoResposta,
+    perfil: perfilParaEnvio(),
   });
   const systemInstruction = { parts: [{ text: systemText }] };
 
