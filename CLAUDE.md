@@ -305,7 +305,11 @@ principal, regra de permissão. Mais recente no topo.
 ### 2026-12-30 — Personalização: mapa do que o aluno sabe, plano pela meta e jeito de falar
 - Proposta aprovada pelo dono (doc "Machine learning no Midnight Mentor").
   **Sem modelo treinado**: estatística simples, testada, no banco e no core.
-- **Migration 035 — rodar no Supabase depois da 034.**
+- **Migration 035 — aplicada em produção em 2026-12-30** (junto com a 033,
+  que faltava e da qual ela lê curso e data da prova). Grupo de comparação
+  de 2026-12-30 a 2027-01-27. **A 031 e a 032 continuam sem aplicar.**
+  As 2.573 questões vieram todas como "media": a dificuldade começa em 0
+  para todas e é aprendida pelas respostas.
   `proficiencia_materia` (Elo por matéria), `dominio_topico` (knowledge
   tracing bayesiano por tópico), `questoes.dificuldade_elo` (dificuldade
   medida pelas respostas; gatilho põe a de partida pelo rótulo).
@@ -823,6 +827,8 @@ principal, regra de permissão. Mais recente no topo.
 
 ## Pendências conhecidas
 
+- **Produção está sem a 031 e a 032** (conferido em 2026-12-30). A 031
+  só depois de publicar o app (ver a entrada de 2026-11-16 (2)).
 - **Personalização (035)**: a tabela de pesos por curso
   (`packages/core/src/planoPelaMeta.ts`) precisa de revisão de professor
   antes de `PESOS_REVISADOS = true`. No fim das 4 semanas, rodar
