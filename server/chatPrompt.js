@@ -243,6 +243,37 @@ export function limparTextoLivre(valor, max = 60) {
     .slice(0, max);
 }
 
+/**
+ * Perfil de aprendizagem (migration 035) para o system prompt do chat.
+ *
+ * O cliente manda CAMPOS, nunca texto: cada um é conferido contra uma
+ * lista fechada ou uma faixa numérica, e o curso passa por
+ * limparTextoLivre. Assim um perfil adulterado no console não injeta
+ * instrução. O texto é o mesmo de `instrucaoDoPerfil` em
+ * @mentor/core/perfilAprendizagem (há teste comparando os dois).
+ */
+const TURNOS_PERFIL = { manha: 'de manhã', tarde: 'à tarde', noite: 'à noite', madrugada: 'de madrugada' };
+
+export function instrucaoDoPerfilChat(perfil) {
+  if (!perfil || typeof perfil !== 'object') return null;
+  const linhas = [];
+  if (perfil.formato === 'curta') linhas.push('Prefere respostas curtas e diretas: vá ao ponto, com no máximo um exemplo.');
+  if (perfil.formato === 'passo_a_passo') linhas.push('Prefere explicação passo a passo, em etapas numeradas.');
+  if (Object.prototype.hasOwnProperty.call(TURNOS_PERFIL, perfil.turno)) linhas.push(`Costuma estudar ${TURNOS_PERFIL[perfil.turno]}.`);
+  const minutos = Number(perfil.sessaoMinutos);
+  if (Number.isInteger(minutos) && minutos >= 5 && minutos <= 180) {
+    linhas.push(`Sessões de cerca de ${minutos} minutos: proponha atividades que caibam nesse tempo.`);
+  }
+  const curso = limparTextoLivre(perfil.curso);
+  if (curso) linhas.push(`Quer cursar ${curso}: quando ajudar, use exemplos ligados a essa área.`);
+  const dias = Number(perfil.diasParaProva);
+  if (perfil.diasParaProva !== undefined && perfil.diasParaProva !== null && Number.isInteger(dias) && dias >= 0 && dias <= 1200) {
+    linhas.push(`Faltam ${dias} dias para a prova.`);
+  }
+  if (linhas.length === 0) return null;
+  return ['PERFIL DO ALUNO (ajuste o jeito de explicar, sem dizer que sabe disso):', ...linhas.map((l) => `• ${l}`)].join('\n');
+}
+
 export function montarSystemInstructionChat(opcoes = {}) {
   const modo = acharModo(opcoes.modo);
   // Sem hora explicita, usa a hora real do servidor (ritmo circadiano).
@@ -278,6 +309,9 @@ export function montarSystemInstructionChat(opcoes = {}) {
   if (materiaRecente) {
     blocos.push(`Ele praticou ${materiaRecente} recentemente - use isso so se ajudar o exemplo, sem anunciar.`);
   }
+
+  const perfil = instrucaoDoPerfilChat(opcoes.perfil);
+  if (perfil) blocos.push(perfil);
 
   return blocos.join('\n\n');
 }
